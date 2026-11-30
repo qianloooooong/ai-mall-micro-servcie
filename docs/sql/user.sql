@@ -13,9 +13,6 @@ create table `user` (
     delete_time datetime default null comment '逻辑删除时间',
     unique key uk_username (username, deleted)
 )engine = innodb, default charset = utf8mb4 comment='用户表';
-insert into user values
-        (1, 10001, 'user', 'user', null,
-         0, now(), now(), 1, 0, null);
 
 create table user_auth_mobile (
     id bigint primary key comment '主键ID',
@@ -30,10 +27,6 @@ create table user_auth_mobile (
     unique key uk_user_id (user_id, deleted),
     unique key uk_mobile_hash (mobile_hash, deleted)
 )engine = innodb, default charset = utf8mb4 comment='用户手机认证表';
-insert into user_auth_mobile values
-        (1, 1, 'xxx', 'xxx',
-         1, '138****8000', now(), 0, null);
-
 
 create table user_auth_email (
     id bigint primary key comment '主键ID',
@@ -48,10 +41,6 @@ create table user_auth_email (
     unique key uk_user_id (user_id, deleted),
     unique key uk_email_hash (email_hash, deleted)
 )engine = innodb, default charset = utf8mb4 comment='用户邮箱认证表';
-insert into user_auth_email values
-        (1, 1, 'xxx', 'xxx',
-         1, 'abc****@example.com', now(), 0, null);
-
 
 create table user_auth_credential (
     id bigint primary key comment '主键ID',
@@ -63,10 +52,6 @@ create table user_auth_credential (
     delete_time datetime default null comment '逻辑删除时间',
     unique key uk_user_id (user_id, deleted)
 ) engine = innodb, default charset = utf8mb4 comment='用户凭证表';
-insert into user_auth_credential values
-        (1, 1, '$2b$10$HhWq27BtaeYOWo2vwmge1upjA2uTE8PnAXM8UMnXblZOqxCWxOEWi',
-         now(), now(), 0, null);
-
 
 create table user_gender (
     id tinyint primary key comment '用户性别ID',
@@ -79,7 +64,6 @@ create table user_status (
     status varchar(32) not null unique comment '状态'
 )engine = innodb, default charset = utf8mb4 comment='用户状态表';
 insert into user_status values (0, '禁用'), (1, '启用');
-
 
 create table `role` (
     id tinyint primary key comment '用户角色ID',
@@ -116,6 +100,12 @@ create table user_address (
     index idx_user_id (user_id, deleted, is_default) comment '用户地址索引'
 )engine = innodb, default charset = utf8mb4 comment='用户地址表';
 
+create table user_default_address(
+    id bigint primary key comment '主键ID',
+    user_id bigint unique not null comment '用户ID',
+    address_id bigint not null comment '地址ID'
+)engine = innodb, default charset = utf8mb4 comment='用户默认地址表';
+
 create table region_code (
     id varchar(12) primary key comment '区域代码',
     pid varchar(12) not null comment '父区域代码',
@@ -141,14 +131,15 @@ create table user_balance_log (
     change_amount bigint not null comment '变更金额，单位：分，正负：初始化/充值/退款/人工调增为正，支付/提现为负，人工调整按实际方向',
     before_balance bigint not null comment '变更前余额，单位分',
     after_balance bigint not null comment '变更后余额，单位分',
+    operator_id bigint comment '操作员ID',
     create_time datetime not null comment '创建时间',
     index idx_user_time(user_id, create_time) comment '用户时间索引'
 ) engine = innodb, default charset = utf8mb4 comment='用户余额日志表';
 
 create table user_balance_change_type (
     id tinyint primary key comment '变更类型ID',
-    change_type varchar(16) not null unique comment '变更类型',
-    operation_code varchar(16) not null unique comment '变更类型编码'
+    change_type varchar(16) unique not null comment '变更类型',
+    operation_code varchar(16) unique  not null comment '变更类型编码'
 )engine = innodb, default charset = utf8mb4 comment='用户余额变更类型表';
 insert into user_balance_change_type values
         (1, '初始化余额', 'init'),

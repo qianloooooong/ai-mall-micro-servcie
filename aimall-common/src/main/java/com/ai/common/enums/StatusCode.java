@@ -15,6 +15,8 @@ public enum StatusCode {
     SUCCESS_GET_USER_LOGIN_INFO(200010,"success", "成功获取用户登录信息"),
     SUCCESS_USER_LOGIN_BY_CODE(200011,"success", "成功通过验证码登录"),
     USERNAME_NOT_USED(200012,"success", "可用的用户名"),
+    PHONE_NOT_USED(200013,"success", "可用的手机号码"),
+    EMAIL_NOT_USED(200014,"success", "可用的邮箱地址"),
 
     CREATED(201000,"success", "创建成功"),
     SUCCESS_POST_WITH_DATA(201001,"success", "POST请求成功并返回数据"),
@@ -89,7 +91,9 @@ public enum StatusCode {
     INSERT_USER_EMAIL_FAILURE(500027,"服务器内部错误", "用户邮箱插入失败"),
     INSERT_USER_PHONE_FAILURE(500028,"服务器内部错误", "用户手机插入失败"),
     USERNAME_EXISTED(500029,"用户名已存在", "用户名已存在"),
-    RESET_PASSWORD_FAILURE(500030,"密码重置失败", "密码重置失败");
+    RESET_PASSWORD_FAILURE(500030,"密码重置失败", "密码重置失败"),
+    ID_FORMAT_ERROR(500031,"服务器内部错误", "ID格式错误"),
+    ID_OUT_OF_RANGE(500032,"服务器内部错误", "ID超出Long范围");
 
     private final int code;
     private final String msg;

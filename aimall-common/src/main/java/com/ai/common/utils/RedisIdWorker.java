@@ -1,11 +1,10 @@
-package com.ai.user.utils;
+package com.ai.common.utils;
 
 import com.ai.common.exception.IdWorkerException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
-import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -16,7 +15,6 @@ import static com.ai.common.constants.RedisConstants.ID_INCR;
 import static com.ai.common.constants.RedisConstants.ID_INCR_TTL;
 import static com.ai.common.enums.StatusCode.ID_WORKER_ERROR;
 
-@Component
 @RequiredArgsConstructor
 public class RedisIdWorker {
 

@@ -1,6 +1,5 @@
 package com.ai.common.jackson;
 
-import com.ai.common.enums.StatusCode;
 import com.ai.common.exception.JacksonDeserializeException;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
@@ -9,6 +8,9 @@ import com.fasterxml.jackson.databind.JsonDeserializer;
 
 import java.io.IOException;
 import java.util.regex.Pattern;
+
+import static com.ai.common.enums.StatusCode.ID_FORMAT_ERROR;
+import static com.ai.common.enums.StatusCode.ID_OUT_OF_RANGE;
 
 public class StrictLongDeserializer extends JsonDeserializer<Long> {
 
@@ -25,12 +27,12 @@ public class StrictLongDeserializer extends JsonDeserializer<Long> {
         }
         raw = raw.trim();
         if (!ID_PATTERN.matcher(raw).matches()) {
-            throw new JacksonDeserializeException(StatusCode.ID_FORMAT_ERROR, raw);
+            throw new JacksonDeserializeException(ID_FORMAT_ERROR, raw);
         }
         try {
             return Long.parseLong(raw);
         } catch (NumberFormatException e) {
-            throw new JacksonDeserializeException(StatusCode.ID_OUT_OF_RANGE, raw);
+            throw new JacksonDeserializeException(ID_OUT_OF_RANGE, raw);
         }
     }
 }

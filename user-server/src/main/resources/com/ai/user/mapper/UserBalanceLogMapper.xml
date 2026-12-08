@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ai.user.mapper.UserBalanceLogMapper">
+
+    <resultMap id="BaseResultMap" type="com.ai.user.pojo.entity.UserBalanceLog">
+            <id property="id" column="id" />
+            <result property="userId" column="user_id" />
+            <result property="requestId" column="request_id" />
+            <result property="bizNo" column="biz_no" />
+            <result property="changeType" column="change_type" />
+            <result property="changeAmount" column="change_amount" />
+            <result property="beforeBalance" column="before_balance" />
+            <result property="afterBalance" column="after_balance" />
+            <result property="createTime" column="create_time" />
+    </resultMap>
+</mapper>

@@ -98,10 +98,21 @@ public class UserController {
 
     @GetMapping("/register/username")
     public Result<Void> checkUsername(@RequestParam String username) {
-        userService.checkUsername(username);
+        userService.checkUsernameExist(username);
         return Result.success(USERNAME_NOT_USED);
     }
-    
+
+    @GetMapping("/register/phone")
+    public Result<Void> checkPhone(@RequestParam String phone) {
+        userService.checkPhoneExist(phone);
+        return Result.success(PHONE_NOT_USED);
+    }
+
+    @GetMapping("/register/email")
+    public Result<Void> checkEmail(@RequestParam String email) {
+        userService.checkEmailExist(email);
+        return Result.success(EMAIL_NOT_USED);
+    }
 
     // Test Implementation TODO delete
     @GetMapping("/hi")

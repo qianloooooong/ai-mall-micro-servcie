@@ -41,7 +41,7 @@ public class SecurityConfig {
                                 "/login",
                                 "/users/code/**",
                                 "/users/register",
-                                "/users/register/username"
+                                "/users/register/**"
                         ).permitAll()
                         .anyExchange().authenticated()
                 )

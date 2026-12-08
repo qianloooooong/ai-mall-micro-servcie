@@ -17,15 +17,12 @@ import com.ai.user.pojo.dto.UserBindPhoneDTO;
 import com.ai.user.pojo.dto.UserRegisterDTO;
 import com.ai.user.pojo.dto.UserResetPasswordDTO;
 import com.ai.user.pojo.entity.*;
-import com.ai.user.service.UserAuthCredentialService;
-import com.ai.user.service.UserAuthEmailService;
-import com.ai.user.service.UserAuthMobileService;
-import com.ai.user.service.UserService;
+import com.ai.user.service.*;
 import com.ai.user.utils.CodeUtils;
 import com.ai.user.utils.MaskedUtil;
-import com.ai.user.utils.RedisIdWorker;
+import com.ai.common.utils.RedisIdWorker;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RedissonClient;
@@ -85,7 +82,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     private final RedisIdWorker redisIdWorker;
 
+    private final RBloomFilter<String> usernameBloomFilter;
+
+    private final RBloomFilter<byte[]> mobileBloomFilter;
+
+    private final RBloomFilter<byte[]> emailBloomFilter;
+
     private final PasswordEncoder passwordEncoder;
+
+    private final UserBalanceService userBalanceService;
+
+    private final UserBalanceMapper userBalanceMapper;
 
     @Override
     public UserLoginDTO getUserLoginInfo(UserLoginDTO userLoginDTO) {
@@ -153,15 +160,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             String phone = userLoginDTO.getUsername();
             String code = userLoginDTO.getPassword();
             if (Validators.isCnMobile(phone)) {
-                RBloomFilter<byte[]> phoneBloomFilter = redissonClient.getBloomFilter(MOBILE_BLOOM_FILTER);
-
                 byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
-                if (!phoneBloomFilter.contains(phoneHash)) {
+
+                if (!mobileBloomFilter.contains(phoneHash)) {
                     User user = self.register(UserRegisterDTO.builder().phone(phone).phoneCode(code).build());
                     Set<String> roles = Set.of(Roles.USER.getValue());
-
-                    usernameBloomFilter.add(user.getUsername());
-                    phoneBloomFilter.add(phoneHash);
 
                     return UserLoginDTO.builder().id(user.getId()).username(user.getUsername()).roles(roles).build();
                 }
@@ -177,15 +180,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             String email = userLoginDTO.getUsername();
             String code = userLoginDTO.getPassword();
             if (Validators.isEmail(email)) {
-                RBloomFilter<byte[]> emailBloomFilter = redissonClient.getBloomFilter(EMAIL_BLOOM_FILTER);
-
                 byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
+
                 if (!emailBloomFilter.contains(emailHash)) {
                     User user = self.register(UserRegisterDTO.builder().email(email).emailCode(code).build());
                     Set<String> roles = Set.of(Roles.USER.getValue());
-
-                    usernameBloomFilter.add(user.getUsername());
-                    emailBloomFilter.add(emailHash);
 
                     return UserLoginDTO.builder().id(user.getId()).username(user.getUsername()).roles(roles).build();
                 }
@@ -509,7 +508,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     private String generateCode() {
         return "000000"; // TODO Delete
-        //return RandomUtil.randomNumbers(6);
+        //return RandomUtil.randomNumbers(6); // TODO Restore
     }
 
     /**
@@ -524,17 +523,35 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         String phone = userRegisterDTO.getPhone();
         String email = userRegisterDTO.getEmail();
 
+        if (StrUtil.isNotBlank(phone) && StrUtil.isNotBlank(email)) {
+            throw new UserException(INVALID_REGISTER_INFO);
+        }
+
+        User user = null;
         if (StrUtil.isNotBlank(username) && StrUtil.isNotBlank(phone)) {
-            return createUserByUsernameAndPhone(userRegisterDTO);
+            user = createUserByUsernameAndPhone(userRegisterDTO);
         } else if (StrUtil.isNotBlank(username) && StrUtil.isNotBlank(email)) {
-            return createUserByUsernameAndEmail(userRegisterDTO);
+            user = createUserByUsernameAndEmail(userRegisterDTO);
         } else if (StrUtil.isBlank(username) && StrUtil.isNotBlank(phone)) {
-            return createUserByPhone(userRegisterDTO);
+            user = createUserByPhone(userRegisterDTO);
         } else if (StrUtil.isBlank(username) && StrUtil.isNotBlank(email)) {
-            return createUserByEmail(userRegisterDTO);
+            user = createUserByEmail(userRegisterDTO);
         }  else {
             throw new UserException(INVALID_REGISTER_INFO);
         }
+
+        Long id = user.getId();
+        userBalanceService.init(id);
+
+        usernameBloomFilter.add(user.getUsername());
+        if (StrUtil.isNotBlank(phone)) {
+            byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
+            mobileBloomFilter.add(phoneHash);
+        } else if (StrUtil.isNotBlank(email)) {
+            byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
+            emailBloomFilter.add(emailHash);
+        }
+        return user;
     }
 
     private User createUserByUsernameAndPhone(UserRegisterDTO userRegisterDTO) {
@@ -751,10 +768,25 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     }
 
     @Override
-    public void checkUsername(String username) {
-        RBloomFilter<String> usernameBloomFilter = redissonClient.getBloomFilter(USERNAME_BLOOM_FILTER);
+    public void checkUsernameExist(String username) {
         if (usernameBloomFilter.contains(username)) {
             throw new UserException(USERNAME_EXISTED);
+        }
+    }
+
+    @Override
+    public void checkPhoneExist(String phone) {
+        byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
+        if (mobileBloomFilter.contains(phoneHash)) {
+            throw new UserException(PHONE_EXISTED);
+        }
+    }
+
+    @Override
+    public void checkEmailExist(String email) {
+        byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
+        if (emailBloomFilter.contains(emailHash)) {
+            throw new UserException(EMAIL_EXISTED);
         }
     }
 }

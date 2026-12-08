@@ -6,7 +6,7 @@ import com.ai.user.pojo.dto.UserBindPhoneDTO;
 import com.ai.user.pojo.dto.UserRegisterDTO;
 import com.ai.user.pojo.dto.UserResetPasswordDTO;
 import com.ai.user.pojo.entity.User;
-import com.baomidou.mybatisplus.spring.service.IService;
+import com.baomidou.mybatisplus.extension.service.IService;
 
 public interface UserService extends IService<User> {
 
@@ -32,5 +32,9 @@ public interface UserService extends IService<User> {
 
     void resetNickname(String nickname);
 
-    void checkUsername(String username);
+    void checkUsernameExist(String username);
+
+    void checkPhoneExist(String phone);
+
+    void checkEmailExist(String email);
 }

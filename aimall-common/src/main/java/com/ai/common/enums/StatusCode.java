@@ -19,8 +19,8 @@ public enum StatusCode {
     EMAIL_NOT_USED(200014,"success", "可用的邮箱地址"),
 
     CREATED(201000,"success", "创建成功"),
-    SUCCESS_POST_WITH_DATA(201001,"success", "POST请求成功并返回数据"),
-    SUCCESS_POST_WITHOUT_DATA(201002,"success", "POST请求成功但不返回数据"),
+    SUCCESS_CREATE_WITH_DATA(201001,"success", "创建资源成功并返回数据"),
+    SUCCESS_CREATE_WITHOUT_DATA(201002,"success", "创建资源成功但不返回数据"),
     SUCCESS_BIND_PHONE(201003,"成功绑定手机", "成功绑定手机"),
     SUCCESS_BIND_EMAIL(201004,"成功绑定邮箱", "成功绑定邮箱"),
     SUCCESS_RESET_PHONE(201005,"成功重置手机", "成功重置手机"),
@@ -32,6 +32,7 @@ public enum StatusCode {
     SUCCESS_RESET_NICKNAME(201011,"昵称重置成功", "昵称重置成功"),
 
     BAD_REQUEST(400000,"参数错误", "参数错误"),
+    BAD_REQUEST_INVALID_FIELD(400001,"请求包含无效的字段", "请求包含无效的字段"),
 
     UNAUTHORIZED(401000,"未授权", "未授权"),
     UNAUTHORIZED_TOKEN_INVALID(401001,"身份认证失败", "token无效"),
@@ -40,6 +41,7 @@ public enum StatusCode {
     UNAUTHORIZED_REFRESH_TOKEN_EXPIRED(401004,"身份认证失败", "refresh token已过期"),
     UNAUTHORIZED_LOGIN_INFO_ERROR(401005,"账号或密码错误", "用户名错误"),
     USERNAME_NOT_FOUND(401006,"用户不存在或凭据无效", "用户不存在或凭据无效"),
+    NULL_USER_ID(401007,"用户未通过认证", "用户ID为空"),
 
     FORBIDDEN(403000,"没有访问权限", "禁止访问"),
     ACCESS_DENIED(403001,"没有访问权限", "用户无访问权限"),
@@ -66,6 +68,11 @@ public enum StatusCode {
     INVALID_RESET_PASSWORD_INFO(422019,"无效的密码重置信息", "密码重置信息无效"),
     TO_LONG_NICKNAME(422020,"昵称长度不能超过32个字符", "昵称过长"),
     NULL_NICKNAME(422021,"昵称不能为空", "昵称参数为空"),
+    INVALID_ADDRESS(422022,"无效的地址", "用户地址参数无效"),
+    NULL_ADDRESS(422023,"地址不能为空", "用户地址参数为空"),
+    NULL_CONNECT_NAME(422024,"联系人不能为空", "用户联系人参数为空"),
+    NULL_ADDRESS_ID(422025,"无效的地址", "用户地址ID参数为空"),
+    INVALID_ADDRESS_ID(422026,"无效的地址", "用户地址ID参数无效"),
 
     PHONE_CODE_EXISTED(429001,"操作频繁，请稍候再试", "手机验证码已存在"),
     EMAIL_CODE_EXISTED(429002,"操作频繁，请稍候再试", "邮箱验证码已存在"),
@@ -93,7 +100,12 @@ public enum StatusCode {
     USERNAME_EXISTED(500029,"用户名已存在", "用户名已存在"),
     RESET_PASSWORD_FAILURE(500030,"密码重置失败", "密码重置失败"),
     ID_FORMAT_ERROR(500031,"服务器内部错误", "ID格式错误"),
-    ID_OUT_OF_RANGE(500032,"服务器内部错误", "ID超出Long范围");
+    ID_OUT_OF_RANGE(500032,"服务器内部错误", "ID超出Long范围"),
+    UPDATE_ADDRESS_FAILURE(500033,"服务器内部错误", "地址更新失败"),
+    INSERT_ADDRESS_FAILURE(500034,"服务器内部错误", "地址插入失败"),
+    INSERT_DEFAULT_ADDRESS_FAILURE(500035,"服务器内部错误", "默认地址插入失败"),
+    UPDATE_DEFAULT_ADDRESS_FAILURE(500036,"服务器内部错误", "默认地址更新失败"),
+    ;
 
     private final int code;
     private final String msg;

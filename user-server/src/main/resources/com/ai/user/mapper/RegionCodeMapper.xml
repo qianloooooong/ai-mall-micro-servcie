@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ai.user.mapper.RegionCodeMapper">
+
+    <resultMap id="BaseResultMap" type="com.ai.user.pojo.entity.RegionCode">
+            <id property="id" column="id" />
+            <result property="pid" column="pid" />
+            <result property="name" column="name" />
+    </resultMap>
+    <select id="getRegionName" resultType="java.lang.String">
+        select concat(rc1.name, rc2.name, rc3.name)
+        from region_code rc1
+        join region_code rc2 on rc2.id = #{cityCode} and rc2.pid = rc1.id
+        join region_code rc3 on rc3.id = #{countyCode} and rc3.pid = rc2.id
+        where rc1.id = #{provinceCode}
+    </select>
+</mapper>

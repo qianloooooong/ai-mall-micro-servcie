@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ai.item.mapper.ItemSkuMapper">
+
+    <resultMap id="BaseResultMap" type="com.ai.item.pojo.entity.ItemSku">
+            <id property="id" column="id" />
+            <result property="itemId" column="item_id" />
+            <result property="itemSkuNo" column="item_sku_no" />
+            <result property="name" column="name" />
+            <result property="image" column="image" />
+            <result property="specification" column="specification" />
+            <result property="quantity" column="quantity" />
+            <result property="price" column="price" />
+            <result property="stock" column="stock" />
+            <result property="createTime" column="create_time" />
+            <result property="updateTime" column="update_time" />
+            <result property="deleted" column="deleted" />
+            <result property="deleteTime" column="delete_time" />
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,item_id,item_sku_no,name,image,specification,
+        quantity,price,stock,create_time,update_time,
+        deleted,delete_time
+    </sql>
+</mapper>

@@ -9,8 +9,9 @@ import org.springframework.context.annotation.Import;
 @Import({com.ai.common.results.ResultHttpStatusAdvice.class,
         com.ai.common.config.MvcConfig.class,
         com.ai.common.config.JacksonConfig.class,
-        com.ai.common.config.RedisConfig.class,
+        com.ai.common.config.CacheConfig.class,
         com.ai.common.config.RabbitMQConfig.class,
+        com.ai.common.config.MyBatisConfig.class,
         com.ai.common.handler.GlobalExceptionHandler.class})
 @EnableFeignClients(basePackages = "com.ai.api.client", defaultConfiguration = DefaultFeignConfig.class)
 @SpringBootApplication

@@ -2,7 +2,7 @@ package com.ai.common.exception;
 
 import com.ai.common.enums.StatusCode;
 
-public class RabbitMQException extends WarmException {
+public class RabbitMQException extends ErrorException {
     public RabbitMQException(StatusCode sc) {
         super(sc);
     }

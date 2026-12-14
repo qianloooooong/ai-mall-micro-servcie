@@ -21,7 +21,7 @@ public class CacheRebuildThreadFactory implements ThreadFactory {
     @Override
     public Thread newThread(Runnable r) {
         Thread t = new Thread(r,
-                "cache-rebuild-" + serviceName + "-" + poolName + "-" + seq.getAndIncrement());
+                "cache-" + serviceName + "-" + poolName + "-" + seq.getAndIncrement());
         // 非守护线程：配合 Spring 容器关闭时显式 shutdown，避免任务被静默丢弃
         t.setDaemon(false);
         // 保持默认优先级

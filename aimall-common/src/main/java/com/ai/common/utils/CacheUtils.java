@@ -32,6 +32,7 @@ public class CacheUtils {
     private final ExecutorService cacheRebuildExecutor;
 
     public CacheUtils(StringRedisTemplate redisTemplate, RedissonClient redissonClient, String applicationName) {
+        log.info("初始化CacheUtils, applicationName={}", applicationName);
         this.redisTemplate = redisTemplate;
         this.redissonClient = redissonClient;
         this.cacheRebuildExecutor = new ThreadPoolExecutor(
@@ -176,6 +177,18 @@ public class CacheUtils {
         asyncRebuildCache(cacheKey, clazz, dbFallback, duration);
 
         return oldValue;
+    }
+
+    /**
+     * 删除缓存
+     * @param cacheKey 缓存键
+     */
+    public void delete(String cacheKey) {
+        try {
+            redisTemplate.delete(cacheKey);
+        } catch (Exception e) {
+            throw new RedisException(REDIS_ERROR, e.getMessage(), e);
+        }
     }
 
     private <T> CacheResult<RedisData<T>> getOneFromCacheWithLogicalExpire(String cacheKey, Class<T> clazz) {

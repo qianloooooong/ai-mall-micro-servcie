@@ -6,6 +6,7 @@ import com.ai.user.pojo.dto.UserBindPhoneDTO;
 import com.ai.user.pojo.dto.UserRegisterDTO;
 import com.ai.user.pojo.dto.UserResetPasswordDTO;
 import com.ai.user.pojo.entity.User;
+import com.ai.user.pojo.vo.UserVO;
 import com.baomidou.mybatisplus.extension.service.IService;
 
 public interface UserService extends IService<User> {
@@ -37,4 +38,6 @@ public interface UserService extends IService<User> {
     void checkPhoneExist(String phone);
 
     void checkEmailExist(String email);
+
+    UserVO getUserinfo();
 }

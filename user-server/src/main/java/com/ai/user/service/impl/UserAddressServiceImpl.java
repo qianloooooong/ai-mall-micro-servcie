@@ -3,7 +3,9 @@ package com.ai.user.service.impl;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.ai.common.exception.AddressException;
+import com.ai.common.exception.RedisException;
 import com.ai.common.message.UserDefaultAddressUpdateMessage;
+import com.ai.common.utils.CacheUtils;
 import com.ai.common.utils.RabbitMQUtils;
 import com.ai.common.utils.UserContext;
 import com.ai.common.utils.Validators;
@@ -22,6 +24,7 @@ import com.ai.user.service.UserDefaultAddressService;
 import com.ai.user.utils.MaskedUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -33,8 +36,11 @@ import java.util.List;
 
 import static com.ai.common.constants.RabbitMQConstants.EXCHANGE_USER_ADDRESS_DIRECT;
 import static com.ai.common.constants.RabbitMQConstants.ROUTING_KEY_USER_ADDRESS_UPDATE_DEFAULT;
+import static com.ai.common.constants.RedisConstants.USER_ADDR_PREFIX;
+import static com.ai.common.constants.RedisConstants.USER_ADDR_TTL;
 import static com.ai.common.enums.StatusCode.*;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserAddress>
@@ -55,6 +61,8 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
     private final KeyProvider keyProvider;
 
     private final RabbitMQUtils rabbitMQUtils;
+
+    private final CacheUtils cacheUtils;
 
     private static final int IS_DEFAULT = 1;
     private static final int NOT_DEFAULT = 0;
@@ -93,7 +101,14 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
             throw new AddressException(NULL_USER_ID);
         }
 
-        UserAddress userAddress = getById(id);
+        UserAddress userAddress = null;
+        try {
+            userAddress = cacheUtils.get(USER_ADDR_PREFIX + id, UserAddress.class, () -> this.getById(id), USER_ADDR_TTL);
+        } catch (RedisException e) {
+            log.error("Redis出现异常: {}", e.getMessage(), e);
+        } catch (Exception e) {
+            throw new AddressException(QUERY_ADDRESS_FAILURE);
+        }
         if (userAddress == null || !userAddress.getUserId().equals(userId)) {
             throw new AddressException(INVALID_ADDRESS_ID);
         }
@@ -253,6 +268,8 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
         } catch (Exception e) {
             throw new AddressException(UPDATE_ADDRESS_FAILURE);
         }
+
+        cacheUtils.delete(USER_ADDR_PREFIX + id);
     }
 
     @Override
@@ -305,6 +322,9 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
                     .oldAddressId(userDefaultAddress.getAddressId())
                     .newAddressId(id).build();
             sendUpdateDefaultMessageAddressAfterCommit(addressUpdateMessage);
+
+            cacheUtils.delete(USER_ADDR_PREFIX + userDefaultAddress.getAddressId());
+            cacheUtils.delete(USER_ADDR_PREFIX + id);
         }
     }
 

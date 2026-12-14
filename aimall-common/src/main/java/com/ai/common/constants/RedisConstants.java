@@ -13,12 +13,17 @@ public interface RedisConstants {
     String ID_INCR = "am:id:incr:";
     Duration ID_INCR_TTL = Duration.ofDays(30);
 
-    String USERNAME_BLOOM_FILTER = "am:username";
-    String MOBILE_BLOOM_FILTER = "am:mobile";
-    String EMAIL_BLOOM_FILTER = "am:email";
+    String USERNAME_BLOOM_FILTER = "am:user:username:bloom";
+    String MOBILE_BLOOM_FILTER = "am:user:mobile:bloom";
+    String EMAIL_BLOOM_FILTER = "am:user:email:bloom";
 
     String NULL_DATA = "__NULL__";
     Duration NULL_DATA_EXPIRE = Duration.ofSeconds(30L);
 
-    String LOCK_PREFIX = "am:lock:";
+    String LOCK_PREFIX = "lock:";
+
+    String USER_ADDR_PREFIX = "am:user:addr:";
+    Duration USER_ADDR_TTL = Duration.ofMinutes(30);
+    String USER_INFO_PREFIX = "am:user:info:";
+    Duration USER_INFO_TTL = Duration.ofMinutes(30);
 }

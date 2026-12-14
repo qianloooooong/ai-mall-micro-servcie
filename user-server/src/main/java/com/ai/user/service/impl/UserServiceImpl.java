@@ -1,11 +1,15 @@
 package com.ai.user.service.impl;
 
+import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.ai.api.dto.UserLoginDTO;
 import com.ai.common.enums.*;
 import com.ai.common.enums.UserStatus;
+import com.ai.common.exception.RedisException;
 import com.ai.common.exception.UserException;
+import com.ai.common.utils.CacheUtils;
+import com.ai.common.utils.RedisIdWorker;
 import com.ai.common.utils.UserContext;
 import com.ai.common.utils.Validators;
 import com.ai.user.crypto.AesGcmCrypto;
@@ -17,13 +21,14 @@ import com.ai.user.pojo.dto.UserBindPhoneDTO;
 import com.ai.user.pojo.dto.UserRegisterDTO;
 import com.ai.user.pojo.dto.UserResetPasswordDTO;
 import com.ai.user.pojo.entity.*;
+import com.ai.user.pojo.vo.UserVO;
 import com.ai.user.service.*;
 import com.ai.user.utils.CodeUtils;
 import com.ai.user.utils.MaskedUtil;
-import com.ai.common.utils.RedisIdWorker;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +48,7 @@ import java.util.Set;
 import static com.ai.common.constants.RedisConstants.*;
 import static com.ai.common.enums.StatusCode.*;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, User>
@@ -93,6 +99,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     private final UserBalanceService userBalanceService;
 
     private final UserBalanceMapper userBalanceMapper;
+
+    private final CacheUtils cacheUtils;
 
     @Override
     public UserLoginDTO getUserLoginInfo(UserLoginDTO userLoginDTO) {
@@ -788,6 +796,32 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if (emailBloomFilter.contains(emailHash)) {
             throw new UserException(EMAIL_EXISTED);
         }
+    }
+
+    @Override
+    public UserVO getUserinfo() {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
+        User user = null;
+        try {
+            user = cacheUtils.getWithLogicalExpire(USER_INFO_PREFIX + userId, User.class,
+                    () -> this.lambdaQuery()
+                            .eq(User::getId, userId)
+                            .eq(User::getStatus, UserStatus.ENABLE.getValue())
+                            .one(),
+                    USER_INFO_TTL
+            );
+        }catch (RedisException e) {
+            log.error("Redis出现异常, {}", e.getMessage(), e);
+        }catch (Exception e) {
+            throw new UserException(QUERY_USER_FAILURE, "userId=" + userId);
+        }
+        if (user == null) {
+            throw new UserException(USER_NOT_EXIST, "userId=" + userId);
+        }
+        return BeanUtil.copyProperties(user, UserVO.class);
     }
 }
 

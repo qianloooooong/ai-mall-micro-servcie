@@ -2,17 +2,21 @@ package com.ai.user.controller;
 
 import com.ai.api.dto.UserLoginDTO;
 import com.ai.common.results.Result;
+import com.ai.common.utils.CacheUtils;
 import com.ai.common.utils.UserContext;
 import com.ai.user.pojo.dto.UserBindEmailDTO;
 import com.ai.user.pojo.dto.UserBindPhoneDTO;
 import com.ai.user.pojo.dto.UserRegisterDTO;
 import com.ai.user.pojo.dto.UserResetPasswordDTO;
+import com.ai.user.pojo.entity.User;
+import com.ai.user.pojo.vo.UserVO;
 import com.ai.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.util.Set;
 
 import static com.ai.common.enums.StatusCode.*;
@@ -25,6 +29,7 @@ import static com.ai.common.enums.StatusCode.*;
 public class UserController {
 
     private final UserService userService;
+    private final CacheUtils cacheUtils;
 
     @PostMapping("/login/info")
     public Result<UserLoginDTO> getUserLoginInfo(@RequestBody UserLoginDTO userLoginDTO) {
@@ -114,6 +119,12 @@ public class UserController {
         return Result.success(EMAIL_NOT_USED);
     }
 
+    @PreAuthorize("hasAuthority('USER')")
+    @GetMapping("/info")
+    public Result<UserVO> getUserInfo() {
+        return Result.success(SUCCESS_WITH_DATA, userService.getUserinfo());
+    }
+
     // Test Implementation TODO delete
     @GetMapping("/hi")
     public Result<String> hi() {
@@ -123,6 +134,11 @@ public class UserController {
         log.info("User Roles: {}", roles);
         return Result.success(SUCCESS_WITH_DATA, userId + " " + roles);
         //return Result.error(50001, "error");
+    }
+
+    @GetMapping("/test/{id}")
+    public Result<User> test(@PathVariable Long id) throws Exception {
+        return Result.success(SUCCESS_WITH_DATA, cacheUtils.getWithLogicalExpire("test", User.class, () -> userService.getById(id), Duration.ofSeconds(3)));
     }
 
     @GetMapping("/auth")

@@ -46,6 +46,9 @@ public enum StatusCode {
     FORBIDDEN(403000,"没有访问权限", "禁止访问"),
     ACCESS_DENIED(403001,"没有访问权限", "用户无访问权限"),
 
+    NOT_FOUND(404000,"资源未找到", "资源未找到"),
+    USER_NOT_EXIST(404001,"用户不存在", "用户不存在"),
+
     UNPROCESSABLE_ENTITY(422000,"参数错误", "参数错误"),
     NULL_USER_BIND_PHONE(422001,"手机号码不能为空", "用户绑定手机参数为空"),
     INVALID_USER_BIND_PHONE(422002,"无效的手机号码", "用户绑定手机参数无效"),
@@ -111,6 +114,8 @@ public enum StatusCode {
     SET_CACHE_FAILURE(500040,"服务器内部错误", "设置缓存失败"),
     DATABASE_INTERRUPTED(500041,"服务器内部错误", "数据库中断"),
     EXPIRE_TIME_MUST_BE_POSITIVE(500042,"服务器内部错误", "过期时间必须为正数"),
+    QUERY_ADDRESS_FAILURE(500043,"服务器内部错误", "地址查询失败"),
+    QUERY_USER_FAILURE(500044,"服务器内部错误", "用户查询失败"),
     ;
 
     private final int code;

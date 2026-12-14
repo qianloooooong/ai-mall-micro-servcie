@@ -43,8 +43,6 @@ public class CacheUtils {
         );
     }
 
-    private static final int WAIT_TIME = 1;
-
     private static final long COOLDOWN_MS = 5000L;
 
     private final Set<String> rebuildingKeys = ConcurrentHashMap.newKeySet();
@@ -127,61 +125,6 @@ public class CacheUtils {
             throw new RedisException(GET_CACHE_LOCK_INTERRUPTED, e.getMessage(), e);
         } finally {
             releaseLock(lock, locked);
-        }
-    }
-
-    private <T> CacheResult<T> getOneFromCache(String cacheKey, Class<T> clazz) {
-        String json;
-        try {
-            json = redisTemplate.opsForValue().get(cacheKey);
-        } catch (Exception e) {
-            throw new RedisException(REDIS_ERROR, e.getMessage(), e);
-        }
-        if (NULL_DATA.equals(json)) {
-            return CacheResult.ofNull();
-        }
-        if (StrUtil.isBlank(json)) {
-            return CacheResult.miss();
-        }
-        try {
-            return CacheResult.of(JSONUtil.toBean(json, clazz));
-        } catch (Exception e) {
-            log.error("缓存反序列化失败, 删除脏key={}", cacheKey, e);
-            try {
-                redisTemplate.delete(cacheKey);
-            } catch (Exception ex) {
-                log.warn("删除脏key失败, key={}", cacheKey, ex);
-            }
-            return CacheResult.miss();
-        }
-    }
-
-    private <T> T getOneFromDatabase(Callable<T> dbFallback) throws Exception {
-        T data;
-        try {
-            data = dbFallback.call();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new DatabaseException(DATABASE_INTERRUPTED, e.getMessage(), e);
-        }
-        return data;
-    }
-
-    private void setNullIfAbsent(String cacheKey) {
-        try {
-            redisTemplate.opsForValue().setIfAbsent(cacheKey, NULL_DATA, expireWithJitter(NULL_DATA_EXPIRE));
-        } catch (Exception e) {
-            log.warn("写入空值标记失败, key={}", cacheKey, e);
-        }
-    }
-
-    private void releaseLock(RLock lock, boolean locked) {
-        try {
-            if (locked && lock.isHeldByCurrentThread()) {
-                lock.unlock();
-            }
-        } catch (Exception e) {
-            log.warn("释放缓存锁失败, {}", e.getMessage(), e);
         }
     }
 
@@ -271,7 +214,7 @@ public class CacheUtils {
         boolean locked = false;
 
         try {
-            locked = lock.tryLock(WAIT_TIME, TimeUnit.SECONDS);
+            locked = lock.tryLock();
             if (!locked) {
                 log.warn("冷启动重建获取锁失败, 降级查询数据库, key={}", cacheKey);
                 CacheResult<RedisData<T>> retry = getOneFromCacheWithLogicalExpire(cacheKey, clazz);
@@ -379,6 +322,61 @@ public class CacheUtils {
         } catch (RejectedExecutionException e) {
             log.warn("缓存重建任务被拒绝, 本次放弃, 交由后续请求再次触发, key={}", cacheKey);
             rebuildingKeys.remove(cacheKey);
+        }
+    }
+
+    private <T> CacheResult<T> getOneFromCache(String cacheKey, Class<T> clazz) {
+        String json;
+        try {
+            json = redisTemplate.opsForValue().get(cacheKey);
+        } catch (Exception e) {
+            throw new RedisException(REDIS_ERROR, e.getMessage(), e);
+        }
+        if (NULL_DATA.equals(json)) {
+            return CacheResult.ofNull();
+        }
+        if (StrUtil.isBlank(json)) {
+            return CacheResult.miss();
+        }
+        try {
+            return CacheResult.of(JSONUtil.toBean(json, clazz));
+        } catch (Exception e) {
+            log.error("缓存反序列化失败, 删除脏key={}", cacheKey, e);
+            try {
+                redisTemplate.delete(cacheKey);
+            } catch (Exception ex) {
+                log.warn("删除脏key失败, key={}", cacheKey, ex);
+            }
+            return CacheResult.miss();
+        }
+    }
+
+    private <T> T getOneFromDatabase(Callable<T> dbFallback) throws Exception {
+        T data;
+        try {
+            data = dbFallback.call();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new DatabaseException(DATABASE_INTERRUPTED, e.getMessage(), e);
+        }
+        return data;
+    }
+
+    private void setNullIfAbsent(String cacheKey) {
+        try {
+            redisTemplate.opsForValue().setIfAbsent(cacheKey, NULL_DATA, expireWithJitter(NULL_DATA_EXPIRE));
+        } catch (Exception e) {
+            log.warn("写入空值标记失败, key={}", cacheKey, e);
+        }
+    }
+
+    private void releaseLock(RLock lock, boolean locked) {
+        try {
+            if (locked && lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        } catch (Exception e) {
+            log.warn("释放缓存锁失败, {}", e.getMessage(), e);
         }
     }
 

@@ -105,6 +105,12 @@ public enum StatusCode {
     INSERT_ADDRESS_FAILURE(500034,"服务器内部错误", "地址插入失败"),
     INSERT_DEFAULT_ADDRESS_FAILURE(500035,"服务器内部错误", "默认地址插入失败"),
     UPDATE_DEFAULT_ADDRESS_FAILURE(500036,"服务器内部错误", "默认地址更新失败"),
+    REDIS_ERROR(500037,"服务器内部错误", "Redis发生错误"),
+    DATABASE_ERROR(500038,"服务器内部错误", "数据库发生错误"),
+    GET_CACHE_LOCK_INTERRUPTED(500039,"服务器内部错误", "获取缓存锁中断"),
+    SET_CACHE_FAILURE(500040,"服务器内部错误", "设置缓存失败"),
+    DATABASE_INTERRUPTED(500041,"服务器内部错误", "数据库中断"),
+    EXPIRE_TIME_MUST_BE_POSITIVE(500042,"服务器内部错误", "过期时间必须为正数"),
     ;
 
     private final int code;

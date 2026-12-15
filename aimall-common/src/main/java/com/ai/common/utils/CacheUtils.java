@@ -74,7 +74,7 @@ public class CacheUtils {
      * @param expire 缓存过期时间
      * @return 缓存数据
      * @param <T> 返回的数据类型
-     * @throws Exception 异常, 若为RedisException则调用者禁止继续抛出, 导致服务不可用
+     * @throws Exception 异常, 若为RedisException则调用者禁止继续抛出, 导致服务不可用，可选择降级执行dbFallback
      */
     public <T> T get(@NonNull String cacheKey, @NonNull Class<T> clazz,
                      @NonNull Callable<T> dbFallback, @NonNull Duration expire) throws Exception {
@@ -154,7 +154,7 @@ public class CacheUtils {
      * @param duration 缓存过期时间
      * @return 缓存数据
      * @param <T> 返回的数据类型
-     * @throws Exception 异常, 若为RedisException则调用者禁止继续抛出, 导致服务不可用
+     * @throws Exception 异常, 若为RedisException则调用者禁止继续抛出, 导致服务不可用，可选择降级执行dbFallback
      */
     public <T> T getWithLogicalExpire(@NonNull String cacheKey, @NonNull Class<T> clazz,
                                       @NonNull Callable<T> dbFallback, @NonNull Duration duration) throws Exception {

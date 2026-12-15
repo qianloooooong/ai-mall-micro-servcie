@@ -303,11 +303,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     }
 
     private void deleteAuthMobile(Long userId) {
-//        userAuthMobileMapper.deleteAuthMobile(userId, LocalDateTime.now());
         userAuthMobileService.lambdaUpdate()
                 .setSql("deleted = id")
                 .set(UserAuthMobile::getDeleteTime, LocalDateTime.now())
                 .eq(UserAuthMobile::getUserId, userId)
+                .eq(UserAuthMobile::getDeleted, LogicDeleted.NOT_DELETED.getValue())
                 .update();
     }
 
@@ -784,6 +784,27 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     public void checkUsernameExist(String username) {
         if (usernameBloomFilter.contains(username)) {
             throw new UserException(USERNAME_EXISTED);
+        } else {
+            User user = null;
+            try {
+                user = cacheUtils.get(
+                        USERNAME_EXISTED_PREFIX + username, User.class,
+                        () -> this.lambdaQuery()
+                                .eq(User::getUsername, username)
+                                .one(),
+                        USERNAME_EXISTED_TTL
+                );
+            } catch (RedisException e) {
+                log.error("Redis出现异常, {}", e.getMessage(), e);
+                user = this.lambdaQuery()
+                        .eq(User::getUsername, username)
+                        .one();
+            } catch (Exception e) {
+                throw new UserException(QUERY_USER_FAILURE, "username=" + username);
+            }
+            if (user != null) {
+                throw new UserException(USERNAME_EXISTED);
+            }
         }
     }
 
@@ -792,6 +813,27 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
         if (mobileBloomFilter.contains(phoneHash)) {
             throw new UserException(PHONE_EXISTED);
+        } else {
+            UserAuthMobile userAuthMobile = null;
+            try {
+                userAuthMobile = cacheUtils.get(
+                        PHONE_EXISTED_PREFIX + phone, UserAuthMobile.class,
+                        () -> userAuthMobileService.lambdaQuery()
+                                .eq(UserAuthMobile::getMobileHash, phoneHash)
+                                .one(),
+                        PHONE_EXISTED_TTL
+                );
+            } catch (RedisException e) {
+                log.error("Redis出现异常, {}", e.getMessage(), e);
+                userAuthMobile = userAuthMobileService.lambdaQuery()
+                        .eq(UserAuthMobile::getMobileHash, phoneHash)
+                        .one();
+            } catch (Exception e) {
+                throw new UserException(QUERY_USER_FAILURE, "phone=" + phone);
+            }
+            if (userAuthMobile != null) {
+                throw new UserException(PHONE_EXISTED);
+            }
         }
     }
 
@@ -800,6 +842,27 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
         if (emailBloomFilter.contains(emailHash)) {
             throw new UserException(EMAIL_EXISTED);
+        } else {
+            UserAuthEmail userAuthEmail = null;
+            try {
+                userAuthEmail = cacheUtils.get(
+                        EMAIL_EXISTED_PREFIX + email, UserAuthEmail.class,
+                        () -> userAuthEmailService.lambdaQuery()
+                                .eq(UserAuthEmail::getEmailHash, emailHash)
+                                .one(),
+                        EMAIL_EXISTED_TTL
+                );
+            } catch (RedisException e) {
+                log.error("Redis出现异常, {}", e.getMessage(), e);
+                userAuthEmail = userAuthEmailService.lambdaQuery()
+                        .eq(UserAuthEmail::getEmailHash, emailHash)
+                        .one();
+            } catch (Exception e) {
+                throw new UserException(QUERY_USER_FAILURE, "email=" + email);
+            }
+            if (userAuthEmail != null) {
+                throw new UserException(EMAIL_EXISTED);
+            }
         }
     }
 
@@ -811,7 +874,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         }
         User user = null;
         try {
-            user = cacheUtils.getWithLogicalExpire(USER_INFO_PREFIX + userId, User.class,
+            user = cacheUtils.getWithLogicalExpire(
+                    USER_INFO_PREFIX + userId, User.class,
                     () -> this.lambdaQuery()
                             .eq(User::getId, userId)
                             .eq(User::getStatus, UserStatus.ENABLE.getValue())
@@ -820,6 +884,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         }catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
+            user = this.lambdaQuery()
+                    .eq(User::getId, userId)
+                    .eq(User::getStatus, UserStatus.ENABLE.getValue())
+                    .one();
         }catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "userId=" + userId);
         }

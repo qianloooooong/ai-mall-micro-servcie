@@ -303,7 +303,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     }
 
     private void deleteAuthMobile(Long userId) {
-        userAuthMobileMapper.deleteAuthMobile(userId, LocalDateTime.now());
+//        userAuthMobileMapper.deleteAuthMobile(userId, LocalDateTime.now());
+        userAuthMobileService.lambdaUpdate()
+                .setSql("deleted = id")
+                .set(UserAuthMobile::getDeleteTime, LocalDateTime.now())
+                .eq(UserAuthMobile::getUserId, userId)
+                .update();
     }
 
     @Override
@@ -393,7 +398,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     }
 
     private void deleteAuthEmail(Long userId) {
-        userAuthEmailMapper.deleteAuthEmail(userId, LocalDateTime.now());
+//        userAuthEmailMapper.deleteAuthEmail(userId, LocalDateTime.now());
+        userAuthEmailService.lambdaUpdate()
+                .setSql("deleted = id")
+                .set(UserAuthEmail::getDeleteTime, LocalDateTime.now())
+                .eq(UserAuthEmail::getUserId, userId)
+                .update();
     }
 
 
@@ -570,26 +580,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if (!Validators.isCnMobile(phone)) {
             throw new UserException(INVALID_PHONE);
         }
-        if (!Validators.isUsername(username)) {
-            throw new UserException(INVALID_USERNAME);
-        }
-        if (StrUtil.isBlank(password)) {
-            throw new UserException(NULL_PASSWORD);
-        }
-        if (!Validators.isPassword(password)) {
-            throw new UserException(INVALID_PASSWORD);
-        }
-        if (!password.equals(confirmPassword)) {
-            throw new UserException(CONFIRM_PASSWORD_NOT_MATCH);
-        }
+
+        checkUsernameAndPassword(username, password, confirmPassword);
 
         String phoneCode = userRegisterDTO.getPhoneCode();
         checkPhoneCode(phone, phoneCode, null);
 
         LocalDateTime now = LocalDateTime.now();
-        long userno = redisIdWorker.nextId("userNo");
+        long userNo = redisIdWorker.nextId("userNo");
 
-        User user = insertUser(username, userno, now);
+        User user = insertUser(username, userNo, now);
 
         insertUserCredential(password, user.getId(), now);
 
@@ -608,18 +608,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         if (!Validators.isEmail(email)) {
             throw new UserException(INVALID_EMAIL);
         }
-        if (!Validators.isUsername(username)) {
-            throw new UserException(INVALID_USERNAME);
-        }
-        if (StrUtil.isBlank(password)) {
-            throw new UserException(NULL_PASSWORD);
-        }
-        if (!Validators.isPassword(password)) {
-            throw new UserException(INVALID_PASSWORD);
-        }
-        if (!password.equals(confirmPassword)) {
-            throw new UserException(CONFIRM_PASSWORD_NOT_MATCH);
-        }
+
+        checkUsernameAndPassword(username, password, confirmPassword);
 
         String emailCode = userRegisterDTO.getEmailCode();
         checkEmailCode(email, emailCode, null);
@@ -636,6 +626,21 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         insertUserRole(user);
 
         return user;
+    }
+
+    private void checkUsernameAndPassword(String username, String password, String confirmPassword) {
+        if (!Validators.isUsername(username)) {
+            throw new UserException(INVALID_USERNAME);
+        }
+        if (StrUtil.isBlank(password)) {
+            throw new UserException(NULL_PASSWORD);
+        }
+        if (!Validators.isPassword(password)) {
+            throw new UserException(INVALID_PASSWORD);
+        }
+        if (!password.equals(confirmPassword)) {
+            throw new UserException(CONFIRM_PASSWORD_NOT_MATCH);
+        }
     }
 
     private User createUserByPhone(UserRegisterDTO userRegisterDTO) {

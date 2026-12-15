@@ -12,7 +12,8 @@
             <result property="cityCode" column="city_code" />
             <result property="countyCode" column="county_code" />
             <result property="regionName" column="region_name" />
-            <result property="keyVersion" column="key_version" />
+            <result property="addressKeyVersion" column="address_key_version" />
+            <result property="phoneKeyVersion" column="phone_key_version" />
             <result property="phoneMasked" column="phone_masked" />
             <result property="isDefault" column="is_default" />
             <result property="createTime" column="create_time" />

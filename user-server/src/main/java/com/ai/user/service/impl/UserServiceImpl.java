@@ -587,7 +587,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         checkPhoneCode(phone, phoneCode, null);
 
         LocalDateTime now = LocalDateTime.now();
-        long userno = redisIdWorker.nextId("userno");
+        long userno = redisIdWorker.nextId("userNo");
 
         User user = insertUser(username, userno, now);
 
@@ -625,9 +625,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         checkEmailCode(email, emailCode, null);
 
         LocalDateTime now = LocalDateTime.now();
-        long userno = redisIdWorker.nextId("userno");
+        long userNo = redisIdWorker.nextId("userNo");
 
-        User user = insertUser(username, userno, now);
+        User user = insertUser(username, userNo, now);
 
         insertUserCredential(password, user.getId(), now);
 
@@ -648,9 +648,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         checkPhoneCode(phone, phoneCode, null);
 
         LocalDateTime now = LocalDateTime.now();
-        long userno = redisIdWorker.nextId("userno");
+        long userNo = redisIdWorker.nextId("userNo");
 
-        User user = insertUser(defaultUsername(userno), userno, now);
+        User user = insertUser(defaultUsername(userNo), userNo, now);
 
         insertUserPhone(phone, user.getId(), now);
 
@@ -669,9 +669,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         checkEmailCode(email, emailCode, null);
 
         LocalDateTime now = LocalDateTime.now();
-        long userno = redisIdWorker.nextId("userno");
+        long userNo = redisIdWorker.nextId("userNo");
 
-        User user = insertUser(defaultUsername(userno), userno, now);
+        User user = insertUser(defaultUsername(userNo), userNo, now);
 
         insertUserEmail(email, user.getId(), now);
 
@@ -680,9 +680,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         return user;
     }
 
-    private User insertUser(String username, long userno, LocalDateTime now) {
+    private User insertUser(String username, long userNo, LocalDateTime now) {
         User user = User.builder()
-                .userNo(userno)
+                .userNo(userNo)
                 .username(username)
                 .nickname("nick-" + RandomUtil.randomNumbers(10))
                 .avatar(null)
@@ -771,8 +771,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         }
     }
 
-    private String defaultUsername(long userno) {
-        return "user" + userno;
+    private String defaultUsername(long userNo) {
+        return "user" + userNo;
     }
 
     @Override

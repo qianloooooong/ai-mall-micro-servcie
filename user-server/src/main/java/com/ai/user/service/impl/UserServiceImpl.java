@@ -162,19 +162,31 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         wrapper.eq("u.deleted", LogicDeleted.NOT_DELETED.getValue());
         UserLoginDTO loginInfo = null;
 
-        RBloomFilter<String> usernameBloomFilter = redissonClient.getBloomFilter(USERNAME_BLOOM_FILTER);
-
         if (LoginType.MOBILE_CODE.getType().equals(loginType)) {
             String phone = userLoginDTO.getUsername();
             String code = userLoginDTO.getPassword();
             if (Validators.isCnMobile(phone)) {
                 byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
 
-                if (!mobileBloomFilter.contains(phoneHash)) {
-                    User user = self.register(UserRegisterDTO.builder().phone(phone).phoneCode(code).build());
-                    Set<String> roles = Set.of(Roles.USER.getValue());
+                boolean maybeExists;
+                try {
+                    maybeExists = mobileBloomFilter.contains(phoneHash);
+                } catch (Exception e) {
+                    log.error("手机号布隆过滤器出现异常, 降级查库, phone={}, msg={}", phone, e.getMessage(), e);
+                    maybeExists = false;
+                }
 
-                    return UserLoginDTO.builder().id(user.getId()).username(user.getUsername()).roles(roles).build();
+                if (!maybeExists) {
+                    Long count = userAuthMobileService.lambdaQuery()
+                            .eq(UserAuthMobile::getMobileHash, phoneHash)
+                            .eq(UserAuthMobile::getDeleted, LogicDeleted.NOT_DELETED.getValue())
+                            .count();
+                    if (count == 0) {
+                        User user = self.register(UserRegisterDTO.builder().phone(phone).phoneCode(code).build());
+                        Set<String> roles = Set.of(Roles.USER.getValue());
+
+                        return UserLoginDTO.builder().id(user.getId()).username(user.getUsername()).roles(roles).build();
+                    }
                 }
                 checkPhoneCode(phone, code, null);
             } else {
@@ -190,11 +202,25 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             if (Validators.isEmail(email)) {
                 byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
 
-                if (!emailBloomFilter.contains(emailHash)) {
-                    User user = self.register(UserRegisterDTO.builder().email(email).emailCode(code).build());
-                    Set<String> roles = Set.of(Roles.USER.getValue());
+                boolean maybeExists;
+                try {
+                    maybeExists = emailBloomFilter.contains(emailHash);
+                } catch (Exception e) {
+                    log.error("邮箱布隆过滤器出现异常, 降级查库, email={}, msg={}", email, e.getMessage(), e);
+                    maybeExists = false;
+                }
 
-                    return UserLoginDTO.builder().id(user.getId()).username(user.getUsername()).roles(roles).build();
+                if (!maybeExists) {
+                    Long count = userAuthEmailService.lambdaQuery()
+                            .eq(UserAuthEmail::getEmailHash, emailHash)
+                            .eq(UserAuthEmail::getDeleted, LogicDeleted.NOT_DELETED.getValue())
+                            .count();
+                    if (count == 0) {
+                        User user = self.register(UserRegisterDTO.builder().email(email).emailCode(code).build());
+                        Set<String> roles = Set.of(Roles.USER.getValue());
+
+                        return UserLoginDTO.builder().id(user.getId()).username(user.getUsername()).roles(roles).build();
+                    }
                 }
 
                 checkEmailCode(email, code, null);
@@ -561,13 +587,25 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         Long id = user.getId();
         userBalanceService.init(id);
 
-        usernameBloomFilter.add(user.getUsername());
+        try {
+            usernameBloomFilter.add(user.getUsername());
+        } catch (Exception e) {
+            log.error("用户名布隆过滤器写入异常, userId={}, username={}, msg={}", user.getId(), user.getUsername(), e.getMessage(), e);
+        }
         if (StrUtil.isNotBlank(phone)) {
             byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
-            mobileBloomFilter.add(phoneHash);
+            try {
+                mobileBloomFilter.add(phoneHash);
+            } catch (Exception e) {
+                log.error("手机号布隆过滤器写入异常, userId={}, phone={}, msg={}", user.getId(), phone, e.getMessage(), e);
+            }
         } else if (StrUtil.isNotBlank(email)) {
             byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
-            emailBloomFilter.add(emailHash);
+            try {
+                emailBloomFilter.add(emailHash);
+            } catch (Exception e) {
+                log.error("邮箱布隆过滤器写入异常, userId={}, email={}, msg={}", user.getId(), email, e.getMessage(), e);
+            }
         }
         return user;
     }
@@ -782,87 +820,108 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     @Override
     public void checkUsernameExist(String username) {
-        if (usernameBloomFilter.contains(username)) {
+        boolean contains;
+        try {
+            contains = usernameBloomFilter.contains(username);
+        } catch (Exception e) {
+            log.error("用户名布隆过滤器出现异常, 降级查库, {}", e.getMessage(), e);
+            contains = false;
+        }
+
+        if (contains) {
             throw new UserException(USERNAME_EXISTED);
-        } else {
-            User user = null;
-            try {
-                user = cacheUtils.get(
-                        USERNAME_EXISTED_PREFIX + username, User.class,
-                        () -> this.lambdaQuery()
-                                .eq(User::getUsername, username)
-                                .one(),
-                        USERNAME_EXISTED_TTL
-                );
-            } catch (RedisException e) {
-                log.error("Redis出现异常, {}", e.getMessage(), e);
-                user = this.lambdaQuery()
-                        .eq(User::getUsername, username)
-                        .one();
-            } catch (Exception e) {
-                throw new UserException(QUERY_USER_FAILURE, "username=" + username);
-            }
-            if (user != null) {
-                throw new UserException(USERNAME_EXISTED);
-            }
+        }
+        User user = null;
+        try {
+            user = cacheUtils.get(
+                    USERNAME_EXISTED_PREFIX + username, User.class,
+                    () -> this.lambdaQuery()
+                            .eq(User::getUsername, username)
+                            .one(),
+                    USERNAME_EXISTED_TTL
+            );
+        } catch (RedisException e) {
+            log.error("Redis出现异常, {}", e.getMessage(), e);
+            user = this.lambdaQuery()
+                    .eq(User::getUsername, username)
+                    .one();
+        } catch (Exception e) {
+            throw new UserException(QUERY_USER_FAILURE, "username=" + username);
+        }
+        if (user != null) {
+            throw new UserException(USERNAME_EXISTED);
         }
     }
 
     @Override
     public void checkPhoneExist(String phone) {
         byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
-        if (mobileBloomFilter.contains(phoneHash)) {
+        boolean contains;
+        try {
+            contains = mobileBloomFilter.contains(phoneHash);
+        } catch (Exception e) {
+            log.error("手机号布隆过滤器出现异常, 降级查库, {}", e.getMessage(), e);
+            contains = false;
+        }
+
+        if (contains) {
             throw new UserException(PHONE_EXISTED);
-        } else {
-            UserAuthMobile userAuthMobile = null;
-            try {
-                userAuthMobile = cacheUtils.get(
-                        PHONE_EXISTED_PREFIX + phone, UserAuthMobile.class,
-                        () -> userAuthMobileService.lambdaQuery()
-                                .eq(UserAuthMobile::getMobileHash, phoneHash)
-                                .one(),
-                        PHONE_EXISTED_TTL
-                );
-            } catch (RedisException e) {
-                log.error("Redis出现异常, {}", e.getMessage(), e);
-                userAuthMobile = userAuthMobileService.lambdaQuery()
-                        .eq(UserAuthMobile::getMobileHash, phoneHash)
-                        .one();
-            } catch (Exception e) {
-                throw new UserException(QUERY_USER_FAILURE, "phone=" + phone);
-            }
-            if (userAuthMobile != null) {
-                throw new UserException(PHONE_EXISTED);
-            }
+        }
+        UserAuthMobile userAuthMobile = null;
+        try {
+            userAuthMobile = cacheUtils.get(
+                    PHONE_EXISTED_PREFIX + phone, UserAuthMobile.class,
+                    () -> userAuthMobileService.lambdaQuery()
+                            .eq(UserAuthMobile::getMobileHash, phoneHash)
+                            .one(),
+                    PHONE_EXISTED_TTL
+            );
+        } catch (RedisException e) {
+            log.error("Redis出现异常, {}", e.getMessage(), e);
+            userAuthMobile = userAuthMobileService.lambdaQuery()
+                    .eq(UserAuthMobile::getMobileHash, phoneHash)
+                    .one();
+        } catch (Exception e) {
+            throw new UserException(QUERY_USER_FAILURE, "phone=" + phone);
+        }
+        if (userAuthMobile != null) {
+            throw new UserException(PHONE_EXISTED);
         }
     }
 
     @Override
     public void checkEmailExist(String email) {
         byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
-        if (emailBloomFilter.contains(emailHash)) {
+        boolean contains;
+        try {
+            contains = emailBloomFilter.contains(emailHash);
+        } catch (Exception e) {
+            log.error("邮箱布隆过滤器出现异常, 降级查库, {}", e.getMessage(), e);
+            contains = false;
+        }
+
+        if (contains) {
             throw new UserException(EMAIL_EXISTED);
-        } else {
-            UserAuthEmail userAuthEmail = null;
-            try {
-                userAuthEmail = cacheUtils.get(
-                        EMAIL_EXISTED_PREFIX + email, UserAuthEmail.class,
-                        () -> userAuthEmailService.lambdaQuery()
-                                .eq(UserAuthEmail::getEmailHash, emailHash)
-                                .one(),
-                        EMAIL_EXISTED_TTL
-                );
-            } catch (RedisException e) {
-                log.error("Redis出现异常, {}", e.getMessage(), e);
-                userAuthEmail = userAuthEmailService.lambdaQuery()
-                        .eq(UserAuthEmail::getEmailHash, emailHash)
-                        .one();
-            } catch (Exception e) {
-                throw new UserException(QUERY_USER_FAILURE, "email=" + email);
-            }
-            if (userAuthEmail != null) {
-                throw new UserException(EMAIL_EXISTED);
-            }
+        }
+        UserAuthEmail userAuthEmail = null;
+        try {
+            userAuthEmail = cacheUtils.get(
+                    EMAIL_EXISTED_PREFIX + email, UserAuthEmail.class,
+                    () -> userAuthEmailService.lambdaQuery()
+                            .eq(UserAuthEmail::getEmailHash, emailHash)
+                            .one(),
+                    EMAIL_EXISTED_TTL
+            );
+        } catch (RedisException e) {
+            log.error("Redis出现异常, {}", e.getMessage(), e);
+            userAuthEmail = userAuthEmailService.lambdaQuery()
+                    .eq(UserAuthEmail::getEmailHash, emailHash)
+                    .one();
+        } catch (Exception e) {
+            throw new UserException(QUERY_USER_FAILURE, "email=" + email);
+        }
+        if (userAuthEmail != null) {
+            throw new UserException(EMAIL_EXISTED);
         }
     }
 

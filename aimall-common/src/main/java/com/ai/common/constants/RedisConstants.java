@@ -13,9 +13,9 @@ public interface RedisConstants {
     String ID_INCR = "am:id:incr:";
     Duration ID_INCR_TTL = Duration.ofDays(30);
 
-    String USERNAME_BLOOM_FILTER = "am:user:username:bloom";
-    String MOBILE_BLOOM_FILTER = "am:user:mobile:bloom";
-    String EMAIL_BLOOM_FILTER = "am:user:email:bloom";
+    String USERNAME_BLOOM_FILTER = "{am:user:username:bloom}";
+    String MOBILE_BLOOM_FILTER = "{am:user:mobile:bloom}";
+    String EMAIL_BLOOM_FILTER = "{am:user:email:bloom}";
     String USERNAME_EXISTED_PREFIX = "am:user:username:exist:";
     Duration USERNAME_EXISTED_TTL = Duration.ofMinutes(1);
     String PHONE_EXISTED_PREFIX = "am:user:mobile:exist:";
@@ -33,5 +33,5 @@ public interface RedisConstants {
     String USER_INFO_PREFIX = "am:user:info:";
     Duration USER_INFO_TTL = Duration.ofMinutes(30);
 
-
+    String REBUILD_SUFFIX = ":rebuild";
 }

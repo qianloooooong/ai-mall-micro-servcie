@@ -389,7 +389,7 @@ public class CacheUtils {
                 lock.unlock();
             }
         } catch (Exception e) {
-            log.warn("释放缓存锁失败, {}", e.getMessage(), e);
+            log.warn("释放缓存锁失败, name={}, msg={}", lock.getName() , e.getMessage(), e);
         }
     }
 

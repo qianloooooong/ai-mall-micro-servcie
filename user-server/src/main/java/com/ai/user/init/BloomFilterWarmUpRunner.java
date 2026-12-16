@@ -36,18 +36,19 @@ public class BloomFilterWarmUpRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws Exception {
-        warmUpUsers();
-        warmUpUserAuthMobile();
-        warmUpUserAuthEmail();
+        warmUpUsers(userBloomFilter);
+        warmUpUserAuthMobile(mobileBloomFilter);
+        warmUpUserAuthEmail(emailBloomFilter);
     }
 
-    private void warmUpUsers() {
+    public void warmUpUsers(RBloomFilter<String> filter) {
         long total = 0;
         long lastId = 0;
 
         while (true) {
             List<User> batch = userService.lambdaQuery()
                     .gt(User::getId, lastId)
+                    .orderByAsc(User::getId)
                     .last("limit " + BATCH_SIZE)
                     .list();
             if (batch.isEmpty()) {
@@ -56,19 +57,20 @@ public class BloomFilterWarmUpRunner implements ApplicationRunner {
             lastId = batch.get(batch.size() - 1).getId();
             total += batch.size();
             List<String> list = batch.stream().map(User::getUsername).toList();
-            userBloomFilter.add(list);
+            filter.add(list);
         }
 
         log.info("布隆过滤器userBloomFilter预热完成，共{}个元素", total);
     }
 
-    private void warmUpUserAuthMobile() {
+    public void warmUpUserAuthMobile(RBloomFilter<byte[]> filter) {
         long total = 0;
         long lastId = 0;
 
         while (true) {
             List<UserAuthMobile> batch = userAuthMobileService.lambdaQuery()
                     .gt(UserAuthMobile::getId, lastId)
+                    .orderByAsc(UserAuthMobile::getId)
                     .last("limit " + BATCH_SIZE)
                     .list();
             if (batch.isEmpty()) {
@@ -77,19 +79,20 @@ public class BloomFilterWarmUpRunner implements ApplicationRunner {
             lastId = batch.get(batch.size() - 1).getId();
             total += batch.size();
             List<byte[]> list = batch.stream().map(UserAuthMobile::getMobileHash).toList();
-            mobileBloomFilter.add(list);
+            filter.add(list);
         }
 
         log.info("布隆过滤器mobileBloomFilter预热完成，共{}个元素", total);
     }
 
-    private void warmUpUserAuthEmail() {
+    public void warmUpUserAuthEmail(RBloomFilter<byte[]> filter) {
         long total = 0;
         long lastId = 0;
 
         while (true) {
             List<UserAuthEmail> batch = userAuthEmailService.lambdaQuery()
                     .gt(UserAuthEmail::getId, lastId)
+                    .orderByAsc(UserAuthEmail::getId)
                     .last("limit " + BATCH_SIZE)
                     .list();
             if (batch.isEmpty()) {
@@ -98,7 +101,7 @@ public class BloomFilterWarmUpRunner implements ApplicationRunner {
             lastId = batch.get(batch.size() - 1).getId();
             total += batch.size();
             List<byte[]> list = batch.stream().map(UserAuthEmail::getEmailHash).toList();
-            emailBloomFilter.add(list);
+            filter.add(list);
         }
 
         log.info("布隆过滤器emailBloomFilter预热完成，共{}个元素", total);

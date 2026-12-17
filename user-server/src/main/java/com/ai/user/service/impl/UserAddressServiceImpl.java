@@ -317,14 +317,15 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
                 throw new AddressException(UPDATE_DEFAULT_ADDRESS_FAILURE);
             }
 
+            cacheUtils.delete(USER_ADDR_PREFIX + userDefaultAddress.getAddressId());
+            cacheUtils.delete(USER_ADDR_PREFIX + id);
+
             UserDefaultAddressUpdateMessage addressUpdateMessage = UserDefaultAddressUpdateMessage.builder()
                     .userId(userId)
                     .oldAddressId(userDefaultAddress.getAddressId())
                     .newAddressId(id).build();
-            sendUpdateDefaultMessageAddressAfterCommit(addressUpdateMessage);
 
-            cacheUtils.delete(USER_ADDR_PREFIX + userDefaultAddress.getAddressId());
-            cacheUtils.delete(USER_ADDR_PREFIX + id);
+            sendUpdateDefaultMessageAddressAfterCommit(addressUpdateMessage);
         }
     }
 
@@ -369,6 +370,11 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
             String detail = JSONUtil.toJsonStr(message);
             throw new AddressException(UPDATE_DEFAULT_ADDRESS_FAILURE, detail);
         }
+
+        if (oldAddressId != null) {
+            cacheUtils.delete(USER_ADDR_PREFIX + oldAddressId);
+        }
+        cacheUtils.delete(USER_ADDR_PREFIX + newAddressId);
     }
 }
 

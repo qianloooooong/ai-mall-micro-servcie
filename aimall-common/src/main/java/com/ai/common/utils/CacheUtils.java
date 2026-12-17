@@ -5,7 +5,7 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.ai.common.exception.DatabaseException;
 import com.ai.common.exception.RedisException;
-import com.ai.common.factory.CacheRebuildThreadFactory;
+import com.ai.common.factory.CacheThreadFactory;
 import com.ai.common.results.CacheResult;
 import jakarta.annotation.PreDestroy;
 import lombok.NonNull;
@@ -13,15 +13,19 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.ai.common.constants.RedisConstants.*;
 import static com.ai.common.enums.StatusCode.*;
 
+// TODO 水位线方案 避免重建出旧值 误删新值/慢重建旧值残留
 @Slf4j
 public class CacheUtils {
 
@@ -31,6 +35,8 @@ public class CacheUtils {
 
     private final ExecutorService cacheRebuildExecutor;
 
+    private final ScheduledThreadPoolExecutor delayDeleteScheduler;
+
     public CacheUtils(StringRedisTemplate redisTemplate, RedissonClient redissonClient, String applicationName) {
         log.info("初始化CacheUtils, applicationName={}", applicationName);
         this.redisTemplate = redisTemplate;
@@ -39,16 +45,49 @@ public class CacheUtils {
                 5, 10,
                 300, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(50),
-                new CacheRebuildThreadFactory(applicationName),
+                new CacheThreadFactory(applicationName, "redis-rebuild", false),
                 new ThreadPoolExecutor.AbortPolicy()
         );
+        this.delayDeleteScheduler = new ScheduledThreadPoolExecutor(
+                2,
+                new CacheThreadFactory(applicationName, "delay-delete", true),
+                new ThreadPoolExecutor.AbortPolicy()
+        );
+        delayDeleteScheduler.setRemoveOnCancelPolicy(true);
+        delayDeleteScheduler.scheduleWithFixedDelay(
+                this::cleanupExpiredRebuildCooldowns,
+                COOLDOWN_CLEANUP_INTERVAL_MS, COOLDOWN_CLEANUP_INTERVAL_MS, TimeUnit.MILLISECONDS);
     }
 
-    private static final long COOLDOWN_MS = 5000L;
+    private static final long WAIT_TIME_MS = 500L;
 
-    private final Set<String> rebuildingKeys = ConcurrentHashMap.newKeySet();
+    private static final long COOLDOWN_MS = 5000L; // 重建逻辑过期缓存键的冷却时间
 
-    private final ConcurrentMap<String, Long> rebuildCooldowns = new ConcurrentHashMap<>();
+    private static final long SHORT_COOLDOWN_MS = 1000L; // 短冷却时间
+
+    private static final long COOLDOWN_CLEANUP_INTERVAL_MS = 30000L; // 过期冷却记录清理周期
+
+    private static final Duration MIN_JITTER = Duration.ofSeconds(3); // 抖动的最小绝对幅度
+
+    private static final Duration MAX_JITTER = Duration.ofSeconds(600); // 抖动的最大绝对幅度
+
+    private static final int JITTER_RATIO = 10; // 抖动幅度 10%
+
+    private static final Duration MIN_PHYSICAL_EXPIRE = Duration.ofMinutes(10); // 物理过期时间的绝对下限
+
+    private static final int PHYSICAL_EXPIRE_RATIO = 3; // 物理过期时间相对逻辑过期的倍率
+
+    private static final long DELAY_DELETE_MS = 500L; // 延迟删除缓存键的延迟时间
+
+    private static final long DELAY_DELETE_JITTER_MS = 200L; // 延迟删除缓存键的抖动时间
+
+    private static final int DELAYED_DELETE_MAX_ATTEMPTS = 3; // 延迟删除缓存键的最大尝试次数
+
+    private final Set<String> rebuildingKeys = ConcurrentHashMap.newKeySet(); // 正在重建的缓存键集合
+
+    private final ConcurrentMap<String, Long> rebuildCooldowns = new ConcurrentHashMap<>(); // 重建逻辑过期缓存键冷却时间记录表
+
+    private final ConcurrentMap<String, DelayedDeleteTask> pendingDelayDeletes = new ConcurrentHashMap<>(); // 延迟删除缓存键的待处理任务记录表
 
     /**
      * 设置缓存并指定过期时间
@@ -60,7 +99,7 @@ public class CacheUtils {
     public <T> void set(@NonNull String cacheKey, @NonNull T data, @NonNull Duration expire) {
         String json = JSONUtil.toJsonStr(data);
         try {
-            redisTemplate.opsForValue().set(cacheKey, json, expire);
+            redisTemplate.opsForValue().set(cacheKey, json, expireWithJitter(expire));
         } catch (Exception e) {
             throw new RedisException(REDIS_ERROR, e.getMessage(), e);
         }
@@ -74,12 +113,12 @@ public class CacheUtils {
      * @param expire 缓存过期时间
      * @return 缓存数据
      * @param <T> 返回的数据类型
-     * @throws Exception 异常, 若为RedisException则调用者禁止继续抛出, 导致服务不可用，可选择降级执行dbFallback
+     * @throws Exception 异常, 若为RedisException则调用者禁止继续抛出, 导致服务不可用
      */
     public <T> T get(@NonNull String cacheKey, @NonNull Class<T> clazz,
                      @NonNull Callable<T> dbFallback, @NonNull Duration expire) throws Exception {
 
-        CacheResult<T> first = getOneFromCache(cacheKey, clazz);
+        CacheResult<T> first = queryOneFromCache(cacheKey, clazz);
         if (!first.isMiss()) {
             return first.getData();
         }
@@ -89,36 +128,35 @@ public class CacheUtils {
         boolean locked = false;
 
         try {
-            locked = lock.tryLock();
+            locked = lock.tryLock(WAIT_TIME_MS, TimeUnit.MILLISECONDS);
             if (!locked) {
                 log.warn("获取缓存重建锁失败, 尝试查询缓存, key={}", cacheKey);
-                CacheResult<T> retry = getOneFromCache(cacheKey, clazz);
+                CacheResult<T> retry = queryOneFromCache(cacheKey, clazz);
                 if (!retry.isMiss()) {
                     return retry.getData();
                 }
 
                 log.warn("获取缓存重建锁失败, 降级查询数据库, key={}", cacheKey);
-                T data = getOneFromDatabase(dbFallback);
-
-                if (data == null) {
-                    setNullIfAbsent(cacheKey);
-                }
-                return data;
+                return queryOneFromDatabase(dbFallback);
             }
 
-            CacheResult<T> second = getOneFromCache(cacheKey, clazz);
+            CacheResult<T> second = queryOneFromCache(cacheKey, clazz);
             if (!second.isMiss()) {
                 return second.getData();
             }
 
-            T data = getOneFromDatabase(dbFallback);
+            T data = queryOneFromDatabase(dbFallback);
 
             if (data == null) {
-                setNullIfAbsent(cacheKey);
+                setNull(cacheKey);
                 return null;
             }
 
-            this.set(cacheKey, data, expireWithJitter(expire));
+            try {
+                this.set(cacheKey, data, expireWithJitter(expire));
+            } catch (Exception e) {
+                log.warn("设置缓存失败, key={}, msg={}", cacheKey, e.getMessage(), e);
+            }
 
             return data;
         } catch (InterruptedException e) {
@@ -133,14 +171,14 @@ public class CacheUtils {
      * 设置缓存并指定过期时间，使用逻辑过期
      * @param cacheKey 缓存键
      * @param data 缓存数据
-     * @param duration 过期时间
+     * @param expire 过期时间
      * @param <T> 缓存数据类型
      */
-    public <T> void setWithLogicalExpire(@NonNull String cacheKey, @NonNull T data, @NonNull Duration duration) {
-        RedisData<T> redisData = new RedisData<>(data, LocalDateTime.now().plus(expireWithJitter(duration)));
+    public <T> void setWithLogicalExpire(@NonNull String cacheKey, @NonNull T data, @NonNull Duration expire) {
+        RedisData<T> redisData = new RedisData<>(data, LocalDateTime.now().plus(expireWithJitter(expire)));
         String json = JSONUtil.toJsonStr(redisData);
         try {
-            redisTemplate.opsForValue().set(cacheKey, json, physicalExpire(duration));
+            redisTemplate.opsForValue().set(cacheKey, json, physicalExpire(expire));
         } catch (Exception e) {
             throw new RedisException(REDIS_ERROR, e.getMessage(), e);
         }
@@ -151,15 +189,15 @@ public class CacheUtils {
      * @param cacheKey 缓存键
      * @param clazz 缓存数据类型
      * @param dbFallback 数据库调用方法
-     * @param duration 缓存过期时间
+     * @param expire 缓存过期时间
      * @return 缓存数据
      * @param <T> 返回的数据类型
-     * @throws Exception 异常, 若为RedisException则调用者禁止继续抛出, 导致服务不可用，可选择降级执行dbFallback
+     * @throws Exception 异常, 若为RedisException则调用者禁止继续抛出, 导致服务不可用
      */
     public <T> T getWithLogicalExpire(@NonNull String cacheKey, @NonNull Class<T> clazz,
-                                      @NonNull Callable<T> dbFallback, @NonNull Duration duration) throws Exception {
-        T oldValue = null;
-        CacheResult<RedisData<T>> first = getOneFromCacheWithLogicalExpire(cacheKey, clazz);
+                                      @NonNull Callable<T> dbFallback, @NonNull Duration expire) throws Exception {
+        T oldValue;
+        CacheResult<RedisData<T>> first = queryOneFromCacheWithLogicalExpire(cacheKey, clazz);
         if (first.hasValue()) {
             RedisData<T> redisData = first.getData();
             if (redisData.getExpire().isAfter(LocalDateTime.now())) {
@@ -168,30 +206,44 @@ public class CacheUtils {
             oldValue = redisData.getData();
         } else if (first.isMiss()) {
             log.warn("缓存未命中, 尝试查询数据库同步重建缓存, key={}", cacheKey);
-            return syncRebuildCache(cacheKey, clazz, dbFallback, duration);
+            return syncRebuildCache(cacheKey, clazz, dbFallback, expire);
         } else {
             return null;
         }
 
         log.warn("缓存逻辑过期, 尝试查询数据库异步重建缓存, key={}", cacheKey);
-        asyncRebuildCache(cacheKey, clazz, dbFallback, duration);
+        asyncRebuildCache(cacheKey, clazz, dbFallback, expire);
 
         return oldValue;
     }
 
     /**
-     * 删除缓存
+     * 删除缓存, 处于事务中时延后到afterCommit执行; 先同步删除一次, 再异步延迟删除一次兜底
      * @param cacheKey 缓存键
      */
-    public void delete(String cacheKey) {
+    public void delete(@NonNull String cacheKey) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()
+                && TransactionSynchronizationManager.isActualTransactionActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        deleteNowAndScheduleDelay(cacheKey);
+                    } catch (Exception e) {
+                        log.warn("事务提交后删除缓存失败, 交由延迟删除重试, key={}, msg={}", cacheKey, e.getMessage(), e);
+                    }
+                }
+            });
+            return;
+        }
         try {
-            redisTemplate.delete(cacheKey);
+            deleteNowAndScheduleDelay(cacheKey);
         } catch (Exception e) {
-            throw new RedisException(REDIS_ERROR, e.getMessage(), e);
+            log.warn("删除缓存失败, 交由延迟删除重试, key={}, msg={}", cacheKey, e.getMessage(), e);
         }
     }
 
-    private <T> CacheResult<RedisData<T>> getOneFromCacheWithLogicalExpire(String cacheKey, Class<T> clazz) {
+    private <T> CacheResult<RedisData<T>> queryOneFromCacheWithLogicalExpire(String cacheKey, Class<T> clazz) {
         String json;
         try {
             json = redisTemplate.opsForValue().get(cacheKey);
@@ -221,25 +273,66 @@ public class CacheUtils {
         }
     }
 
+    private <T> CacheResult<T> queryOneFromCache(String cacheKey, Class<T> clazz) {
+        String json;
+        try {
+            json = redisTemplate.opsForValue().get(cacheKey);
+        } catch (Exception e) {
+            throw new RedisException(REDIS_ERROR, e.getMessage(), e);
+        }
+        if (NULL_DATA.equals(json)) {
+            return CacheResult.ofNull();
+        }
+        if (StrUtil.isBlank(json)) {
+            return CacheResult.miss();
+        }
+        try {
+            return CacheResult.of(JSONUtil.toBean(json, clazz));
+        } catch (Exception e) {
+            log.error("缓存反序列化失败, 删除脏key={}", cacheKey, e);
+            try {
+                redisTemplate.delete(cacheKey);
+            } catch (Exception ex) {
+                log.warn("删除脏key失败, key={}", cacheKey, ex);
+            }
+            return CacheResult.miss();
+        }
+    }
+
+    private <T> T queryOneFromDatabase(Callable<T> dbFallback) throws Exception {
+        T data;
+        try {
+            data = dbFallback.call();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new DatabaseException(DATABASE_INTERRUPTED, e.getMessage(), e);
+        }
+        return data;
+    }
+
     private <T> T syncRebuildCache(String cacheKey, Class<T> clazz, Callable<T> dbFallback, Duration duration) throws Exception {
         String lockKey = LOCK_PREFIX + cacheKey;
         RLock lock = redissonClient.getLock(lockKey);
         boolean locked = false;
 
         try {
-            locked = lock.tryLock();
+            locked = lock.tryLock(WAIT_TIME_MS, TimeUnit.MILLISECONDS);
             if (!locked) {
-                log.warn("冷启动重建获取锁失败, 降级查询数据库, key={}", cacheKey);
-                CacheResult<RedisData<T>> retry = getOneFromCacheWithLogicalExpire(cacheKey, clazz);
-                if (retry.hasValue()
-                        && retry.getData().getExpire().isAfter(LocalDateTime.now())) {
-                    return retry.getData().getData();
+                log.warn("冷启动重建获取锁失败, 尝试查询缓存, key={}", cacheKey);
+                CacheResult<RedisData<T>> retry = queryOneFromCacheWithLogicalExpire(cacheKey, clazz);
+                if (retry.hasValue()) {
+                    RedisData<T> redisData = retry.getData();
+                    if (redisData.getExpire().isAfter(LocalDateTime.now())) {
+                        return redisData.getData();
+                    }
+                } else if (!retry.isMiss()) {
+                    return null;
                 }
                 log.warn("缓存仍未命中, 降级查询数据库, key={}", cacheKey);
-                return getOneFromDatabase(dbFallback);
+                return queryOneFromDatabase(dbFallback);
             }
 
-            CacheResult<RedisData<T>> second = getOneFromCacheWithLogicalExpire(cacheKey, clazz);
+            CacheResult<RedisData<T>> second = queryOneFromCacheWithLogicalExpire(cacheKey, clazz);
             if (second.hasValue()) {
                 RedisData<T> redisData = second.getData();
                 if (redisData.getExpire().isAfter(LocalDateTime.now())) {
@@ -249,9 +342,13 @@ public class CacheUtils {
                 return null;
             }
 
-            T data = getOneFromDatabase(dbFallback);
+            T data = queryOneFromDatabase(dbFallback);
             if (data != null) {
-                this.setWithLogicalExpire(cacheKey, data, duration);
+                try {
+                    this.setWithLogicalExpire(cacheKey, data, duration);
+                } catch (Exception e) {
+                    log.warn("设置缓存失败, key={}, msg={}", cacheKey, e.getMessage(), e);
+                }
             } else {
                 this.setNull(cacheKey);
             }
@@ -278,8 +375,8 @@ public class CacheUtils {
             return;
         }
 
-        Long lastFail = rebuildCooldowns.get(cacheKey);
-        if (lastFail != null && System.currentTimeMillis() - lastFail < COOLDOWN_MS) {
+        Long nextRebuild = rebuildCooldowns.get(cacheKey);
+        if (nextRebuild != null && System.currentTimeMillis() < nextRebuild) {
             rebuildingKeys.remove(cacheKey);
             return;
         }
@@ -292,12 +389,13 @@ public class CacheUtils {
                 boolean dbSuccess = false;
 
                 try {
-                    locked = lock.tryLock();
+                    locked = lock.tryLock(WAIT_TIME_MS, TimeUnit.MILLISECONDS);
                     if (!locked) {
+                        rebuildCooldowns.put(cacheKey, System.currentTimeMillis() + SHORT_COOLDOWN_MS);
                         return;
                     }
 
-                    CacheResult<RedisData<T>> check = getOneFromCacheWithLogicalExpire(cacheKey, clazz);
+                    CacheResult<RedisData<T>> check = queryOneFromCacheWithLogicalExpire(cacheKey, clazz);
                     if (check.hasValue()) {
                         RedisData<T> redisData = check.getData();
                         if (redisData.getExpire().isAfter(LocalDateTime.now())) {
@@ -307,23 +405,20 @@ public class CacheUtils {
                         return;
                     }
 
-                    T data = getOneFromDatabase(dbFallback);
-                    dbSuccess = true;
+                    T data = queryOneFromDatabase(dbFallback);
                     if (data != null) {
                         setWithLogicalExpire(cacheKey, data, duration);
-                        rebuildingKeys.remove(cacheKey);
                     } else {
                         setNull(cacheKey);
                     }
+                    dbSuccess = true;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     log.warn("缓存重建任务被中断, key={}", cacheKey);
-                    rebuildCooldowns.put(cacheKey, System.currentTimeMillis());
+                    rebuildCooldowns.put(cacheKey, System.currentTimeMillis() + COOLDOWN_MS);
                 } catch (Exception e) {
                     log.error("缓存重建失败, key={}", cacheKey, e);
-                    if (!dbSuccess) {
-                        rebuildCooldowns.put(cacheKey, System.currentTimeMillis());
-                    }
+                    rebuildCooldowns.put(cacheKey, System.currentTimeMillis() + COOLDOWN_MS);
                 } finally {
                     releaseLock(lock, locked);
                     rebuildingKeys.remove(cacheKey);
@@ -335,51 +430,118 @@ public class CacheUtils {
         } catch (RejectedExecutionException e) {
             log.warn("缓存重建任务被拒绝, 本次放弃, 交由后续请求再次触发, key={}", cacheKey);
             rebuildingKeys.remove(cacheKey);
+            rebuildCooldowns.put(cacheKey, System.currentTimeMillis() + SHORT_COOLDOWN_MS);
         }
     }
 
-    private <T> CacheResult<T> getOneFromCache(String cacheKey, Class<T> clazz) {
-        String json;
+
+    private void deleteNowAndScheduleDelay(String cacheKey) {
+        rebuildCooldowns.remove(cacheKey);
         try {
-            json = redisTemplate.opsForValue().get(cacheKey);
+            redisTemplate.delete(cacheKey);
         } catch (Exception e) {
-            throw new RedisException(REDIS_ERROR, e.getMessage(), e);
+            throw new RedisException(REDIS_DELETE_KEY_FAILURE, "cacheKey=" + cacheKey + ", msg=" + e.getMessage(), e);
+        } finally {
+            scheduleNewDelayedDelete(cacheKey);
         }
-        if (NULL_DATA.equals(json)) {
-            return CacheResult.ofNull();
+    }
+
+    private void scheduleNewDelayedDelete(String cacheKey) {
+        DelayedDeleteTask task = new DelayedDeleteTask(cacheKey, 1);
+        DelayedDeleteTask prev = pendingDelayDeletes.put(cacheKey, task);
+        if (prev != null && prev.getFuture() != null) {
+            prev.getFuture().cancel(false);
         }
-        if (StrUtil.isBlank(json)) {
-            return CacheResult.miss();
-        }
+        scheduleTask(task);
+    }
+
+    private void scheduleTask(DelayedDeleteTask task) {
+        long delayTime = DELAY_DELETE_MS * task.getAttempt() + ThreadLocalRandom.current().nextLong(DELAY_DELETE_JITTER_MS);
         try {
-            return CacheResult.of(JSONUtil.toBean(json, clazz));
-        } catch (Exception e) {
-            log.error("缓存反序列化失败, 删除脏key={}", cacheKey, e);
-            try {
-                redisTemplate.delete(cacheKey);
-            } catch (Exception ex) {
-                log.warn("删除脏key失败, key={}", cacheKey, ex);
+            ScheduledFuture<?> future = delayDeleteScheduler.schedule(
+                    () -> runDelayedDelete(task), delayTime, TimeUnit.MILLISECONDS);
+            task.setFuture(future);
+            if (pendingDelayDeletes.get(task.getCacheKey()) != task) {
+                future.cancel(false);
             }
-            return CacheResult.miss();
+        } catch (RejectedExecutionException e) {
+            pendingDelayDeletes.remove(task.getCacheKey(), task);
+            log.warn("延迟删除任务被拒绝, 放弃本次调度, key={}, attempt={}", task.getCacheKey(), task.getAttempt());
         }
     }
 
-    private <T> T getOneFromDatabase(Callable<T> dbFallback) throws Exception {
-        T data;
+    private void runDelayedDelete(DelayedDeleteTask task) {
+        boolean shouldRetry;
         try {
-            data = dbFallback.call();
+            shouldRetry = executeDelayedDelete(task.getCacheKey(), task.getAttempt());
+        } catch (Throwable e) {
+            log.error("延迟删除任务异常, key={}, attempt={}", task.getCacheKey(), task.getAttempt(), e);
+            shouldRetry = false;
+        }
+
+        AtomicBoolean rescheduled = new AtomicBoolean(false);
+        boolean finalShouldRetry = shouldRetry;
+        pendingDelayDeletes.computeIfPresent(task.getCacheKey(), (key, current) -> {
+            if (current != task) {
+                return current;
+            }
+            if (finalShouldRetry && task.getAttempt() < DELAYED_DELETE_MAX_ATTEMPTS) {
+                task.setAttempt(task.getAttempt() + 1);
+                rescheduled.set(true);
+                return current;
+            }
+            return null;
+        });
+
+        if (rescheduled.get()) {
+            scheduleTask(task);
+        }
+    }
+
+    private boolean executeDelayedDelete(String cacheKey, int attempt) {
+        RLock lock = redissonClient.getLock(LOCK_PREFIX + cacheKey);
+        boolean locked = false;
+
+        try {
+            locked = lock.tryLock(WAIT_TIME_MS, TimeUnit.MILLISECONDS);
+            if (!locked) {
+                if (attempt < DELAYED_DELETE_MAX_ATTEMPTS) {
+                    log.warn("延迟删除未获取到重建锁, 稍后重试, key={}, attempt={}", cacheKey, attempt);
+                    return true;
+                }
+                log.error("延迟删除重试耗尽仍未获锁, 放弃删除, key={}", cacheKey);
+                return false;
+            }
+
+            redisTemplate.delete(cacheKey);
+            log.debug("延迟删除成功, key={}", cacheKey);
+            return false; // 删除成功，不再重试
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new DatabaseException(DATABASE_INTERRUPTED, e.getMessage(), e);
+            log.warn("延迟删除任务被中断, 放弃删除, key={}, attempt={}", cacheKey, attempt);
+            return false;
+        } catch (Exception e) {
+            if (attempt < DELAYED_DELETE_MAX_ATTEMPTS) {
+                log.warn("延迟删除缓存失败, 稍后重试, key={}, attempt={}", cacheKey, attempt, e);
+                return true;
+            }
+            log.error("延迟删除缓存失败, 重试耗尽, key={}", cacheKey, e);
+            return false;
+        } finally {
+            releaseLock(lock, locked);
         }
-        return data;
     }
 
-    private void setNullIfAbsent(String cacheKey) {
+    private void cleanupExpiredRebuildCooldowns() {
         try {
-            redisTemplate.opsForValue().setIfAbsent(cacheKey, NULL_DATA, expireWithJitter(NULL_DATA_EXPIRE));
+            long now = System.currentTimeMillis();
+            rebuildCooldowns.forEach((key, expireAt) -> {
+                if (expireAt == null || expireAt <= now) {
+                    rebuildCooldowns.remove(key, expireAt);
+                }
+            });
         } catch (Exception e) {
-            log.warn("写入空值标记失败, key={}", cacheKey, e);
+            log.warn("清理过期重建冷却记录失败, size={}", rebuildCooldowns.size(), e);
         }
     }
 
@@ -392,13 +554,6 @@ public class CacheUtils {
             log.warn("释放缓存锁失败, name={}, msg={}", lock.getName() , e.getMessage(), e);
         }
     }
-
-    private static final Duration MIN_JITTER = Duration.ofSeconds(3); // 抖动的最小绝对幅度
-    private static final Duration MAX_JITTER = Duration.ofSeconds(600); // 抖动的最大绝对幅度
-    private static final int JITTER_RATIO = 10; // 抖动幅度 = base / 10
-
-    private static final Duration MIN_PHYSICAL_EXPIRE = Duration.ofMinutes(10); // 物理过期时间的绝对下限
-    private static final int PHYSICAL_EXPIRE_RATIO = 3; // 物理过期时间相对逻辑过期的倍率
 
     private Duration expireWithJitter(Duration baseExpire) {
         requirePositive(baseExpire);
@@ -442,13 +597,23 @@ public class CacheUtils {
     @PreDestroy
     public void destroy() {
         cacheRebuildExecutor.shutdown();
+        delayDeleteScheduler.shutdown();
+        awaitTermination(cacheRebuildExecutor, 10);
+        awaitTermination(delayDeleteScheduler, 5);
+
+        rebuildingKeys.clear();
+        rebuildCooldowns.clear();
+        pendingDelayDeletes.clear();
+    }
+
+    private void awaitTermination(ExecutorService executor, long timeoutSeconds) {
         try {
-            if (!cacheRebuildExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
-                cacheRebuildExecutor.shutdownNow();
+            if (!executor.awaitTermination(timeoutSeconds, TimeUnit.SECONDS)) {
+                executor.shutdownNow();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            cacheRebuildExecutor.shutdownNow();
+            executor.shutdownNow();
         }
     }
 }

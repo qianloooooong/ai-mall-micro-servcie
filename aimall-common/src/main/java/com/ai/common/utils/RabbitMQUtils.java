@@ -8,10 +8,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.DisposableBean;
 
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.ai.common.enums.StatusCode.FAILURE;
@@ -28,11 +25,17 @@ public class RabbitMQUtils implements DisposableBean {
 
     private static final long RETRY_BASE_DELAY_MS = 200L;
 
-    private final ExecutorService retryExecutor = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "mq-retry-worker");
-        t.setDaemon(true);
-        return t;
-    });
+    private final ExecutorService retryExecutor = new ThreadPoolExecutor(
+            2, 2,
+            0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(1024),
+            r -> {
+                Thread t = new Thread(r, "mq-retry-worker");
+                t.setDaemon(false);
+                return t;
+            },
+            new ThreadPoolExecutor.AbortPolicy()
+    );
 
     public void sendMessageWithConfirm(String exchange, String routingKey, Object message) {
         sendMessageWithConfirm(exchange, routingKey, message, MAX_RETRIES);

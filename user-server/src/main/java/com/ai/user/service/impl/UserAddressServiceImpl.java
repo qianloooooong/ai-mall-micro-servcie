@@ -36,7 +36,7 @@ import java.util.List;
 
 import static com.ai.common.constants.RabbitMQConstants.EXCHANGE_USER_ADDRESS_DIRECT;
 import static com.ai.common.constants.RabbitMQConstants.ROUTING_KEY_USER_ADDRESS_UPDATE_DEFAULT;
-import static com.ai.common.constants.RedisConstants.USER_ADDR_PREFIX;
+import static com.ai.common.constants.RedisConstants.USER_ADDRESS;
 import static com.ai.common.constants.RedisConstants.USER_ADDR_TTL;
 import static com.ai.common.enums.StatusCode.*;
 
@@ -103,7 +103,7 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
 
         UserAddress userAddress = null;
         try {
-            userAddress = cacheUtils.get(USER_ADDR_PREFIX + id, UserAddress.class, () -> this.getById(id), USER_ADDR_TTL);
+            userAddress = cacheUtils.get(USER_ADDRESS + id, UserAddress.class, () -> this.getById(id), USER_ADDR_TTL);
         } catch (RedisException e) {
             log.error("Redis出现异常: {}", e.getMessage(), e);
         } catch (Exception e) {
@@ -269,7 +269,7 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
             throw new AddressException(UPDATE_ADDRESS_FAILURE);
         }
 
-        cacheUtils.delete(USER_ADDR_PREFIX + id);
+        cacheUtils.delete(USER_ADDRESS + id);
     }
 
     @Override
@@ -317,8 +317,8 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
                 throw new AddressException(UPDATE_DEFAULT_ADDRESS_FAILURE);
             }
 
-            cacheUtils.delete(USER_ADDR_PREFIX + userDefaultAddress.getAddressId());
-            cacheUtils.delete(USER_ADDR_PREFIX + id);
+            cacheUtils.delete(USER_ADDRESS + userDefaultAddress.getAddressId());
+            cacheUtils.delete(USER_ADDRESS + id);
 
             UserDefaultAddressUpdateMessage addressUpdateMessage = UserDefaultAddressUpdateMessage.builder()
                     .userId(userId)
@@ -372,9 +372,9 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
         }
 
         if (oldAddressId != null) {
-            cacheUtils.delete(USER_ADDR_PREFIX + oldAddressId);
+            cacheUtils.delete(USER_ADDRESS + oldAddressId);
         }
-        cacheUtils.delete(USER_ADDR_PREFIX + newAddressId);
+        cacheUtils.delete(USER_ADDRESS + newAddressId);
     }
 }
 

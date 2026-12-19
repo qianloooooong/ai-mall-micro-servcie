@@ -4,6 +4,7 @@ import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.ai.api.dto.UserLoginDTO;
+import com.ai.common.constants.RedisConstants;
 import com.ai.common.enums.*;
 import com.ai.common.enums.UserStatus;
 import com.ai.common.exception.RedisException;
@@ -47,6 +48,9 @@ import java.util.Set;
 
 import static com.ai.common.constants.RedisConstants.*;
 import static com.ai.common.enums.StatusCode.*;
+import static com.ai.common.enums.StatusCode.EMAIL_EXISTED;
+import static com.ai.common.enums.StatusCode.PHONE_EXISTED;
+import static com.ai.common.enums.StatusCode.USERNAME_EXISTED;
 
 @Slf4j
 @Service
@@ -834,7 +838,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         User user = null;
         try {
             user = cacheUtils.get(
-                    USERNAME_EXISTED_PREFIX + username, User.class,
+                    RedisConstants.USERNAME_EXISTED + username, User.class,
                     () -> this.lambdaQuery()
                             .eq(User::getUsername, username)
                             .one(),
@@ -870,7 +874,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         UserAuthMobile userAuthMobile = null;
         try {
             userAuthMobile = cacheUtils.get(
-                    PHONE_EXISTED_PREFIX + phone, UserAuthMobile.class,
+                    RedisConstants.PHONE_EXISTED + phone, UserAuthMobile.class,
                     () -> userAuthMobileService.lambdaQuery()
                             .eq(UserAuthMobile::getMobileHash, phoneHash)
                             .one(),
@@ -906,7 +910,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         UserAuthEmail userAuthEmail = null;
         try {
             userAuthEmail = cacheUtils.get(
-                    EMAIL_EXISTED_PREFIX + email, UserAuthEmail.class,
+                    RedisConstants.EMAIL_EXISTED + email, UserAuthEmail.class,
                     () -> userAuthEmailService.lambdaQuery()
                             .eq(UserAuthEmail::getEmailHash, emailHash)
                             .one(),
@@ -934,7 +938,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         User user = null;
         try {
             user = cacheUtils.getWithLogicalExpire(
-                    USER_INFO_PREFIX + userId, User.class,
+                    USER_INFO + userId, User.class,
                     () -> this.lambdaQuery()
                             .eq(User::getId, userId)
                             .eq(User::getStatus, UserStatus.ENABLE.getValue())

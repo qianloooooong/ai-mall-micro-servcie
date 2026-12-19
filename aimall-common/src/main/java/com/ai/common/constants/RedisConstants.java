@@ -16,22 +16,23 @@ public interface RedisConstants {
     String USERNAME_BLOOM_FILTER = "{am:user:username:bloom}";
     String MOBILE_BLOOM_FILTER = "{am:user:mobile:bloom}";
     String EMAIL_BLOOM_FILTER = "{am:user:email:bloom}";
-    String USERNAME_EXISTED_PREFIX = "am:user:username:exist:";
+    String USERNAME_EXISTED = "am:user:username:exist:";
     Duration USERNAME_EXISTED_TTL = Duration.ofMinutes(1);
-    String PHONE_EXISTED_PREFIX = "am:user:mobile:exist:";
+    String PHONE_EXISTED = "am:user:mobile:exist:";
     Duration PHONE_EXISTED_TTL = Duration.ofMinutes(1);
-    String EMAIL_EXISTED_PREFIX = "am:user:email:exist:";
+    String EMAIL_EXISTED = "am:user:email:exist:";
     Duration EMAIL_EXISTED_TTL = Duration.ofMinutes(1);
 
-    String NULL_DATA = "__NULL__";
     Duration NULL_DATA_EXPIRE = Duration.ofSeconds(30L);
 
     String LOCK_PREFIX = "lock:";
 
-    String USER_ADDR_PREFIX = "am:user:addr:";
+    String USER_ADDRESS = "am:user:addr:";
     Duration USER_ADDR_TTL = Duration.ofMinutes(30);
-    String USER_INFO_PREFIX = "am:user:info:";
+    String USER_INFO = "am:user:info:";
     Duration USER_INFO_TTL = Duration.ofMinutes(30);
 
     String REBUILD_SUFFIX = ":rebuild";
+
+    String VERSION_SUFFIX = ":cache:ver";
 }

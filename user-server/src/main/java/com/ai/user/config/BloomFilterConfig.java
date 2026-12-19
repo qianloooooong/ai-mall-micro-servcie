@@ -16,8 +16,7 @@ public class BloomFilterConfig {
 
     public static final int CAPACITY = 1000000;
     public static final double FALSE_PROBABILITY = 0.03;
-
-    // TODO 定时任务重建布隆过滤器
+    
     @Bean
     public RBloomFilter<String> usernameBloomFilter() {
         RBloomFilter<String> filter = redissonClient.getBloomFilter(USERNAME_BLOOM_FILTER);

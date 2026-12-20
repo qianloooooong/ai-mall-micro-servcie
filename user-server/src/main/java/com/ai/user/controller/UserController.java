@@ -1,5 +1,6 @@
 package com.ai.user.controller;
 
+import cn.hutool.core.lang.TypeReference;
 import com.ai.api.dto.UserLoginDTO;
 import com.ai.common.results.Result;
 import com.ai.common.utils.CacheUtils;
@@ -17,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 
 import static com.ai.common.enums.StatusCode.*;
@@ -137,8 +139,8 @@ public class UserController {
     }
 
     @GetMapping("/test/{id}")
-    public Result<User> test(@PathVariable Long id) throws Exception {
-        return Result.success(SUCCESS_WITH_DATA, cacheUtils.getWithLogicalExpire("test", User.class, () -> userService.getById(id), Duration.ofSeconds(3)));
+    public Result<List<User>> test(@PathVariable Long id) throws Exception {
+        return Result.success(SUCCESS_WITH_DATA, cacheUtils.getWithLogicalExpire("test", new TypeReference<>() {}, () -> userService.lambdaQuery().list(), Duration.ofSeconds(3)));
     }
 
     @GetMapping("/auth")

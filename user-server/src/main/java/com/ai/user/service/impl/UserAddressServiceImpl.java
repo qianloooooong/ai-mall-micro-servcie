@@ -1,5 +1,6 @@
 package com.ai.user.service.impl;
 
+import cn.hutool.core.lang.TypeReference;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.ai.common.exception.AddressException;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -74,9 +76,21 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
             throw new AddressException(NULL_USER_ID);
         }
 
-        List<UserAddress> userAddressList = lambdaQuery()
-                .eq(UserAddress::getUserId, userId)
-                .list();
+        List<UserAddress> userAddressList = null;
+        try {
+            userAddressList = cacheUtils.get(
+                    "am:user:addr:list:uid:" + userId,
+                    new TypeReference<List<UserAddress>>() {},
+                    () -> lambdaQuery()
+                            .eq(UserAddress::getUserId, userId)
+                            .list(),
+                    Duration.ofMinutes(30)
+            );
+        } catch (RedisException e) {
+            log.error("Redis出现异常: {}", e.getMessage(), e);
+        } catch (Exception e) {
+            throw new AddressException(QUERY_ADDRESS_FAILURE, e.getMessage(), e);
+        }
 
         if (userAddressList == null || userAddressList.isEmpty()) {
             return List.of();
@@ -103,7 +117,12 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
 
         UserAddress userAddress = null;
         try {
-            userAddress = cacheUtils.get(USER_ADDRESS + id, UserAddress.class, () -> this.getById(id), USER_ADDR_TTL);
+            userAddress = cacheUtils.get(
+                    USER_ADDRESS + id,
+                    new TypeReference<UserAddress>() {},
+                    () -> this.getById(id),
+                    USER_ADDR_TTL
+            );
         } catch (RedisException e) {
             log.error("Redis出现异常: {}", e.getMessage(), e);
         } catch (Exception e) {
@@ -319,6 +338,7 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
 
             cacheUtils.delete(USER_ADDRESS + userDefaultAddress.getAddressId());
             cacheUtils.delete(USER_ADDRESS + id);
+            cacheUtils.delete("am:user:addr:list:uid:" + userId);
 
             UserDefaultAddressUpdateMessage addressUpdateMessage = UserDefaultAddressUpdateMessage.builder()
                     .userId(userId)

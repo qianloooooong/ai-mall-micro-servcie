@@ -1,6 +1,7 @@
 package com.ai.user.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.lang.TypeReference;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.ai.api.dto.UserLoginDTO;
@@ -838,7 +839,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         User user = null;
         try {
             user = cacheUtils.get(
-                    RedisConstants.USERNAME_EXISTED + username, User.class,
+                    RedisConstants.USERNAME_EXISTED + username,
+                    new TypeReference<User>() {},
                     () -> this.lambdaQuery()
                             .eq(User::getUsername, username)
                             .one(),
@@ -846,9 +848,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         } catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
-            user = this.lambdaQuery()
-                    .eq(User::getUsername, username)
-                    .one();
         } catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "username=" + username);
         }
@@ -874,7 +873,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         UserAuthMobile userAuthMobile = null;
         try {
             userAuthMobile = cacheUtils.get(
-                    RedisConstants.PHONE_EXISTED + phone, UserAuthMobile.class,
+                    RedisConstants.PHONE_EXISTED + phone,
+                    new TypeReference<UserAuthMobile>() {},
                     () -> userAuthMobileService.lambdaQuery()
                             .eq(UserAuthMobile::getMobileHash, phoneHash)
                             .one(),
@@ -882,9 +882,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         } catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
-            userAuthMobile = userAuthMobileService.lambdaQuery()
-                    .eq(UserAuthMobile::getMobileHash, phoneHash)
-                    .one();
         } catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "phone=" + phone);
         }
@@ -910,7 +907,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         UserAuthEmail userAuthEmail = null;
         try {
             userAuthEmail = cacheUtils.get(
-                    RedisConstants.EMAIL_EXISTED + email, UserAuthEmail.class,
+                    RedisConstants.EMAIL_EXISTED + email,
+                    new TypeReference<UserAuthEmail>() {},
                     () -> userAuthEmailService.lambdaQuery()
                             .eq(UserAuthEmail::getEmailHash, emailHash)
                             .one(),
@@ -918,9 +916,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         } catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
-            userAuthEmail = userAuthEmailService.lambdaQuery()
-                    .eq(UserAuthEmail::getEmailHash, emailHash)
-                    .one();
         } catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "email=" + email);
         }
@@ -938,7 +933,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         User user = null;
         try {
             user = cacheUtils.getWithLogicalExpire(
-                    USER_INFO + userId, User.class,
+                    USER_INFO + userId, new TypeReference<User>() {},
                     () -> this.lambdaQuery()
                             .eq(User::getId, userId)
                             .eq(User::getStatus, UserStatus.ENABLE.getValue())
@@ -947,10 +942,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         }catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
-            user = this.lambdaQuery()
-                    .eq(User::getId, userId)
-                    .eq(User::getStatus, UserStatus.ENABLE.getValue())
-                    .one();
         }catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "userId=" + userId);
         }

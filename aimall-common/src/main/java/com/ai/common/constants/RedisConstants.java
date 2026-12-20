@@ -34,5 +34,6 @@ public interface RedisConstants {
 
     String REBUILD_SUFFIX = ":rebuild";
 
-    String VERSION_SUFFIX = ":cache:ver";
+    String CACHE_VERSION_SUFFIX = ":cache:ver";
+    Duration CACHE_VERSION_TTL = Duration.ofMinutes(30);
 }

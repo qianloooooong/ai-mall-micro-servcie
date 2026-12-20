@@ -1,20 +1,21 @@
 package com.ai.common.results;
 
+import com.ai.common.utils.RedisData;
 import lombok.Data;
 
 @Data
 public class CacheResult<T> {
-    private final T data;
+    private final RedisData<T> redisData;
 
     private final boolean hit;
 
-    private CacheResult(T data, boolean hit) {
-        this.data = data;
+    private CacheResult(RedisData<T> redisData, boolean hit) {
+        this.redisData = redisData;
         this.hit = hit;
     }
 
-    public static <T> CacheResult<T> of(T data) {
-        return new CacheResult<>(data, true);
+    public static <T> CacheResult<T> of(RedisData<T> redisData) {
+        return new CacheResult<>(redisData, true);
     }
 
     public static <T> CacheResult<T> ofNull() {
@@ -30,10 +31,6 @@ public class CacheResult<T> {
     }
 
     public boolean hasValue() {
-        return hit && data != null;
-    }
-
-    public T orElse(T other) {
-        return hit ? data : other;
+        return hit && redisData != null;
     }
 }

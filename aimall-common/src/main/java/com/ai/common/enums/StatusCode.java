@@ -113,9 +113,15 @@ public enum StatusCode {
     GET_CACHE_LOCK_INTERRUPTED(500039,"服务器内部错误", "获取缓存锁中断"),
     SET_CACHE_FAILURE(500040,"服务器内部错误", "设置缓存失败"),
     DATABASE_INTERRUPTED(500041,"服务器内部错误", "数据库中断"),
-    EXPIRE_TIME_MUST_BE_POSITIVE(500042,"服务器内部错误", "过期时间必须为正数"),
+    EXPIRE_TIME_MUST_BE_GREATER_THAN_ONE_SECOND(500042,"服务器内部错误", "过期时间不得小于1秒"),
     QUERY_ADDRESS_FAILURE(500043,"服务器内部错误", "地址查询失败"),
     QUERY_USER_FAILURE(500044,"服务器内部错误", "用户查询失败"),
+    REDIS_DELETE_KEY_FAILURE(500045,"服务器内部错误", "Redis删除键失败"),
+    BUMP_VERSION_FAILURE(500046,"服务器内部错误", "抬升缓存水位失败"),
+    BUMP_VERSION_RETURN_ILLEGAL_VALUE(500047,"服务器内部错误", "抬升缓存水位返回非法值"),
+    NOT_CACHE_ENVELOPE_STRUCT(500048,"服务器内部错误", "非缓存信封结构"),
+    CACHE_ENVELOPE_MISSING_DATA_FIELD(500049,"服务器内部错误", "缓存信封缺少data字段"),
+    WRITE_ENVELOPE_FAILURE(500050,"服务器内部错误", "写入缓存信封失败"),
     ;
 
     private final int code;

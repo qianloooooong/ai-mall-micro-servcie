@@ -871,7 +871,7 @@ public class CacheUtils {
         log.warn("{}: 待处理延迟删除任务数={}, scheduler队列大小={}", phase, pendingDelayDeletes.size(), queueSize);
         pendingDelayDeletes.forEach((key, task) -> {
             ScheduledFuture<?> future = task.getFuture();
-            log.warn("  [延迟删除] key={}, attempt={}, futureDone={}, futureCancelled={}",
+            log.warn("[延迟删除] key={}, attempt={}, futureDone={}, futureCancelled={}",
                     key, task.getAttempt(),
                     future == null ? null : future.isDone(),
                     future == null ? null : future.isCancelled());

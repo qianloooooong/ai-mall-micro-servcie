@@ -289,6 +289,7 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
         }
 
         cacheUtils.delete(USER_ADDRESS + id);
+        cacheUtils.delete("am:user:addr:list:uid:" + userId);
     }
 
     @Override

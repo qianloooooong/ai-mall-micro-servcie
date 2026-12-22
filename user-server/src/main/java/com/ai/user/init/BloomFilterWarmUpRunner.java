@@ -28,7 +28,7 @@ public class BloomFilterWarmUpRunner implements ApplicationRunner {
 
     private final UserAuthEmailService userAuthEmailService;
 
-    private final RBloomFilter<String> userBloomFilter;
+    private final RBloomFilter<String> usernameBloomFilter;
 
     private final RBloomFilter<byte[]> mobileBloomFilter;
 
@@ -36,7 +36,7 @@ public class BloomFilterWarmUpRunner implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) throws Exception {
-        warmUpUsers(userBloomFilter);
+        warmUpUsers(usernameBloomFilter);
         warmUpUserAuthMobile(mobileBloomFilter);
         warmUpUserAuthEmail(emailBloomFilter);
     }
@@ -60,7 +60,7 @@ public class BloomFilterWarmUpRunner implements ApplicationRunner {
             filter.add(list);
         }
 
-        log.info("布隆过滤器userBloomFilter预热完成，共{}个元素", total);
+        log.info("布隆过滤器usernameBloomFilter预热完成，共{}个元素", total);
     }
 
     public void warmUpUserAuthMobile(RBloomFilter<byte[]> filter) {

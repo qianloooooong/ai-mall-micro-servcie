@@ -23,6 +23,13 @@ public interface RedisConstants {
     String EMAIL_EXISTED = "am:user:email:exist:";
     Duration EMAIL_EXISTED_TTL = Duration.ofMinutes(1);
 
+    String TAG_BLOOM_FILTER = "{am:item:tag:bloom}";
+    String BRAND_BLOOM_FILTER = "{am:item:brand:bloom}";
+    String TAG_EXISTED = "am:item:tag:exist:";
+    Duration TAG_EXISTED_TTL = Duration.ofMinutes(1);
+    String BRAND_EXISTED = "am:item:brand:exist:";
+    Duration BRAND_EXISTED_TTL = Duration.ofMinutes(1);
+
     Duration NULL_DATA_EXPIRE = Duration.ofSeconds(30L);
 
     String LOCK_PREFIX = "lock:";
@@ -36,4 +43,11 @@ public interface RedisConstants {
 
     String CACHE_VERSION_SUFFIX = ":cache:ver";
     Duration CACHE_VERSION_TTL = Duration.ofMinutes(30);
+
+    String ITEM_CATEGORY_LIST = "am:item:category:list";
+    Duration ITEM_CATEGORY_LIST_TTL = Duration.ofMinutes(30);
+    String ITEM_CATEGORY = "am:item:category:";
+    Duration ITEM_CATEGORY_TTL = Duration.ofMinutes(30);
+    String ITEM_BRAND = "am:item:brand:";
+    Duration ITEM_BRAND_TTL = Duration.ofMinutes(30);
 }

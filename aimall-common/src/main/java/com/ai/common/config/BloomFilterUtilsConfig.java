@@ -13,5 +13,4 @@ public class BloomFilterUtilsConfig {
     public BloomFilterUtils bloomFilterUtils(StringRedisTemplate redisTemplate, RedissonClient redissonClient) {
         return new BloomFilterUtils(redisTemplate, redissonClient);
     }
-
 }

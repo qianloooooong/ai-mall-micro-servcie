@@ -11,6 +11,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static com.ai.common.constants.RedisConstants.LOCK_PREFIX;
 import static com.ai.common.constants.RedisConstants.REBUILD_SUFFIX;
@@ -24,6 +25,8 @@ public class BloomFilterUtils {
     private final RedissonClient redissonClient;
 
     private static final DefaultRedisScript<Long> RENAME_SCRIPT;
+
+    public static final int BATCH_SIZE = 5000;
 
     private static final Long SWAP_SUCCESS = 1L;
 
@@ -115,5 +118,29 @@ public class BloomFilterUtils {
         } catch (Exception e) {
             log.warn("释放布隆过滤器重建锁失败, name={}, msg={}", lock.getName(), e.getMessage(), e);
         }
+    }
+
+    public <T, E> void warmUp(RBloomFilter<E> filter,
+                              String filterName,
+                              Function<Long, List<T>> batchLoader,
+                              Function<T, Long> idGetter,
+                              Function<T, E> valueGetter)
+    {
+        long total = 0;
+        long lastId = 0;
+
+        while (true) {
+            List<T> batch = batchLoader.apply(lastId);
+            if (batch.isEmpty()) {
+                break;
+            }
+            lastId = idGetter.apply(batch.get(batch.size() - 1));
+            total += batch.size();
+
+            List<E> values = batch.stream().map(valueGetter).toList();
+            filter.add(values);
+        }
+
+        log.info("布隆过滤器{}预热完成，共{}个元素", filterName, total);
     }
 }

@@ -825,17 +825,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     @Override
     public void checkUsernameExist(String username) {
-        boolean contains;
+        boolean maybeExists;
         try {
-            contains = usernameBloomFilter.contains(username);
+            maybeExists = usernameBloomFilter.contains(username);
         } catch (Exception e) {
             log.error("用户名布隆过滤器出现异常, 降级查库, {}", e.getMessage(), e);
-            contains = false;
+            maybeExists = true;
         }
 
-        if (contains) {
-            throw new UserException(USERNAME_EXISTED);
+        if (!maybeExists) {
+            return;
         }
+
         User user = null;
         try {
             user = cacheUtils.get(
@@ -848,6 +849,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         } catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
+            user = this.lambdaQuery()
+                    .eq(User::getUsername, username)
+                    .one();
         } catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "username=" + username);
         }
@@ -859,17 +863,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Override
     public void checkPhoneExist(String phone) {
         byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
-        boolean contains;
+        boolean maybeExists;
         try {
-            contains = mobileBloomFilter.contains(phoneHash);
+            maybeExists = mobileBloomFilter.contains(phoneHash);
         } catch (Exception e) {
             log.error("手机号布隆过滤器出现异常, 降级查库, {}", e.getMessage(), e);
-            contains = false;
+            maybeExists = true;
         }
 
-        if (contains) {
-            throw new UserException(PHONE_EXISTED);
+        if (!maybeExists) {
+            return;
         }
+
         UserAuthMobile userAuthMobile = null;
         try {
             userAuthMobile = cacheUtils.get(
@@ -882,6 +887,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         } catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
+            userAuthMobile = userAuthMobileService.lambdaQuery()
+                    .eq(UserAuthMobile::getMobileHash, phoneHash)
+                    .one();
         } catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "phone=" + phone);
         }
@@ -893,17 +901,18 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Override
     public void checkEmailExist(String email) {
         byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
-        boolean contains;
+        boolean maybeExists;
         try {
-            contains = emailBloomFilter.contains(emailHash);
+            maybeExists = emailBloomFilter.contains(emailHash);
         } catch (Exception e) {
             log.error("邮箱布隆过滤器出现异常, 降级查库, {}", e.getMessage(), e);
-            contains = false;
+            maybeExists = true;
         }
 
-        if (contains) {
-            throw new UserException(EMAIL_EXISTED);
+        if (!maybeExists) {
+            return;
         }
+
         UserAuthEmail userAuthEmail = null;
         try {
             userAuthEmail = cacheUtils.get(
@@ -916,6 +925,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         } catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
+            userAuthEmail = userAuthEmailService.lambdaQuery()
+                    .eq(UserAuthEmail::getEmailHash, emailHash)
+                    .one();
         } catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "email=" + email);
         }
@@ -942,6 +954,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             );
         }catch (RedisException e) {
             log.error("Redis出现异常, {}", e.getMessage(), e);
+            user = this.lambdaQuery()
+                    .eq(User::getId, userId)
+                    .eq(User::getStatus, UserStatus.ENABLE.getValue())
+                    .one();
         }catch (Exception e) {
             throw new UserException(QUERY_USER_FAILURE, "userId=" + userId);
         }

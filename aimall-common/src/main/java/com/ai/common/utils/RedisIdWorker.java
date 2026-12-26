@@ -25,6 +25,8 @@ public class RedisIdWorker {
 
     private static final long COUNT_BITS = 32;
 
+    private static final long MAX_COUNT = 1L << COUNT_BITS;
+
     private static final long SECONDS = ID_INCR_TTL.getSeconds();
 
     private static final DefaultRedisScript<Long> INCREASE_ID_SCRIPT;
@@ -57,6 +59,10 @@ public class RedisIdWorker {
 
         if (count <= 0) {
             throw new IdWorkerException(ID_WORKER_ERROR);
+        }
+
+        if (count >= MAX_COUNT) {
+            throw new IdWorkerException(ID_WORKER_ERROR, "id溢出: keyPrefix=" + keyPrefix + ", time=" + LocalDateTime.now());
         }
 
         return timestamp << COUNT_BITS | count;

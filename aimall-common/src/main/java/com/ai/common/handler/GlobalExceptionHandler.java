@@ -38,7 +38,7 @@ public class GlobalExceptionHandler{
 
     @ExceptionHandler
     public Result<String> handleException(AuthorizationDeniedException e){
-        log.warn("捕获AuthorizationDeniedException异常: UserId={}, Roles={}", UserContext.getUserId(), UserContext.getRoles());
+        log.warn("捕获AuthorizationDeniedException异常: UserId={}, Roles={}", UserContext.getUserId(), UserContext.getRoles(), e);
         return Result.error(ACCESS_DENIED);
     }
 

@@ -250,6 +250,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Override
     public String bindPhone(UserBindPhoneDTO userBindPhoneDTO) {
         Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
         String phone = userBindPhoneDTO.getPhone();
         String code = userBindPhoneDTO.getCode();
 
@@ -269,6 +272,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
         insertAuthMobile(userId, maskedPhone, phone);
 
+        cacheUtils.delete(RedisConstants.PHONE_EXISTED + phone);
+
         return maskedPhone;
     }
 
@@ -276,6 +281,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Transactional
     public String resetPhone(UserBindPhoneDTO userBindPhoneDTO) {
         Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
         String phone = userBindPhoneDTO.getPhone();
         String code = userBindPhoneDTO.getCode();
 
@@ -288,6 +296,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         deleteAuthMobile(userId);
 
         insertAuthMobile(userId, maskedPhone, phone);
+
+        cacheUtils.delete(RedisConstants.PHONE_EXISTED + phone);
 
         return maskedPhone;
     }
@@ -345,6 +355,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Override
     public String bindEmail(UserBindEmailDTO userBindEmailDTO) {
         Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
         String email = userBindEmailDTO.getEmail();
         String code = userBindEmailDTO.getCode();
 
@@ -364,6 +377,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
         insertAuthEmail(userId, maskedEmail, email);
 
+        cacheUtils.delete(RedisConstants.EMAIL_EXISTED + email);
+
         return maskedEmail;
     }
 
@@ -371,6 +386,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Transactional
     public String resetEmail(UserBindEmailDTO userBindEmailDTO) {
         Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
         String email = userBindEmailDTO.getEmail();
         String code = userBindEmailDTO.getCode();
 
@@ -383,6 +401,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         deleteAuthEmail(userId);
 
         insertAuthEmail(userId, maskedEmail, email);
+
+        cacheUtils.delete(RedisConstants.EMAIL_EXISTED + email);
 
         return maskedEmail;
     }
@@ -441,6 +461,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Override
     public void resetPassword(UserResetPasswordDTO userResetPasswordDTO) {
         Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
         String phone = userResetPasswordDTO.getPhone();
         String email = userResetPasswordDTO.getEmail();
         String oldPassword = userResetPasswordDTO.getOldPassword();
@@ -510,22 +533,32 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
 
     @Override
     public void resetNickname(String nickname) {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
+
         if (StrUtil.isBlank(nickname)) {
             throw new UserException(NULL_NICKNAME);
         } else if (nickname.length() > 32) {
             throw new UserException(TO_LONG_NICKNAME);
         }
-        Long userId = UserContext.getUserId();
+
         lambdaUpdate()
                 .eq(User::getId, userId)
                 .set(User::getNickname, nickname)
                 .eq(User::getDeleted, LogicDeleted.NOT_DELETED.getValue())
                 .update();
+
+        cacheUtils.delete(USER_INFO + userId);
     }
 
     @Override
     public void sendPhoneCode(String phone) {
         Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
 
         if (StrUtil.isBlank(phone)) {
             throw new UserException(NULL_PHONE);
@@ -542,6 +575,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
     @Override
     public void sendEmailCode(String email) {
         Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new UserException(NULL_USER_ID);
+        }
 
         if (StrUtil.isBlank(email)) {
             throw new UserException(NULL_EMAIL);
@@ -597,6 +633,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
         } catch (Exception e) {
             log.error("用户名布隆过滤器写入异常, userId={}, username={}, msg={}", user.getId(), user.getUsername(), e.getMessage(), e);
         }
+        cacheUtils.delete(RedisConstants.USERNAME_EXISTED + user.getUsername());
+
         if (StrUtil.isNotBlank(phone)) {
             byte[] phoneHash = hmacBlindIndex.compute(phone, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
             try {
@@ -604,6 +642,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             } catch (Exception e) {
                 log.error("手机号布隆过滤器写入异常, userId={}, phone={}, msg={}", user.getId(), phone, e.getMessage(), e);
             }
+            cacheUtils.delete(RedisConstants.PHONE_EXISTED + phone);
         } else if (StrUtil.isNotBlank(email)) {
             byte[] emailHash = hmacBlindIndex.compute(email, keyProvider.getHmacKey(keyProvider.hmacCurrentVersion()));
             try {
@@ -611,6 +650,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User>
             } catch (Exception e) {
                 log.error("邮箱布隆过滤器写入异常, userId={}, email={}, msg={}", user.getId(), email, e.getMessage(), e);
             }
+            cacheUtils.delete(RedisConstants.EMAIL_EXISTED + email);
         }
         return user;
     }

@@ -1,11 +1,10 @@
 package com.ai.item.pojo.entity;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.util.Date;
 import lombok.Data;
+
+import java.time.LocalDateTime;
 
 /**
  * SKU库存流水表
@@ -48,17 +47,17 @@ public class ItemSkuStockLog {
     /**
      * 变更数量，正负：初始化/入库为正，下单扣减为负，取消回滚为正，人工调整按实际方向
      */
-    private int changeNum;
+    private Integer changeNum;
 
     /**
      * 变更前库存
      */
-    private int beforeStock;
+    private Integer beforeStock;
 
     /**
      * 变更后库存
      */
-    private int afterStock;
+    private Integer afterStock;
 
     /**
      * 操作员ID
@@ -68,5 +67,5 @@ public class ItemSkuStockLog {
     /**
      * 创建时间
      */
-    private Date createTime;
+    private LocalDateTime createTime;
 }

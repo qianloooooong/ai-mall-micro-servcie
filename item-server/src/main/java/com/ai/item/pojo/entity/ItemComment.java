@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
-import java.util.Date;
+import java.time.LocalDateTime;
 
 /**
  * 商品评论表
@@ -48,7 +48,7 @@ public class ItemComment {
     /**
      * 创建时间
      */
-    private Date createTime;
+    private LocalDateTime createTime;
 
     /**
      * 逻辑删除：0-未删除，id-已删除
@@ -59,5 +59,5 @@ public class ItemComment {
     /**
      * 逻辑删除时间
      */
-    private Date deleteTime;
+    private LocalDateTime deleteTime;
 }

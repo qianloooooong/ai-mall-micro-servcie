@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.LocalDateTime;
 import java.util.Date;
 
 /**
@@ -43,12 +44,12 @@ public class ItemSeckill {
     /**
      * 创建时间
      */
-    private Date createTime;
+    private LocalDateTime createTime;
 
     /**
      * 更新时间
      */
-    private Date updateTime;
+    private LocalDateTime updateTime;
 
     /**
      * 逻辑删除：0-未删除，id-已删除
@@ -59,5 +60,5 @@ public class ItemSeckill {
     /**
      * 逻辑删除时间
      */
-    private Date deleteTime;
+    private LocalDateTime deleteTime;
 }

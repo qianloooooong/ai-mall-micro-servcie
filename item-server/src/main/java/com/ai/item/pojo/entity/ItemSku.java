@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
-import java.util.Date;
+import java.time.LocalDateTime;
 
 /**
  * 商品SKU表；specification与quantity共同描述SKU售卖规格和份数，如规格500g/袋、份数2，即售卖500g/袋×2，价格100元即该组合总价
@@ -48,7 +48,7 @@ public class ItemSku {
     /**
      * 规格份数，与specification共同描述SKU售卖规格和份数
      */
-    private int quantity;
+    private Integer quantity;
 
     /**
      * 规格结算总价，单位：分
@@ -58,17 +58,17 @@ public class ItemSku {
     /**
      * 商品SKU库存，按规格份数扣减：购买1份该SKU扣1，与quantity无关
      */
-    private int stock;
+    private Integer stock;
 
     /**
      * 创建时间
      */
-    private Date createTime;
+    private LocalDateTime createTime;
 
     /**
      * 更新时间
      */
-    private Date updateTime;
+    private LocalDateTime updateTime;
 
     /**
      * 逻辑删除：0-未删除，id-已删除
@@ -79,5 +79,5 @@ public class ItemSku {
     /**
      * 逻辑删除时间
      */
-    private Date deleteTime;
+    private LocalDateTime deleteTime;
 }

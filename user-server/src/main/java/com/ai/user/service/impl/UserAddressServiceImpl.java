@@ -81,15 +81,18 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
             userAddressList = cacheUtils.get(
                     "am:user:addr:list:uid:" + userId,
                     new TypeReference<List<UserAddress>>() {},
-                    () -> lambdaQuery()
+                    () -> this.lambdaQuery()
                             .eq(UserAddress::getUserId, userId)
                             .list(),
                     Duration.ofMinutes(30)
             );
         } catch (RedisException e) {
             log.error("Redis出现异常: {}", e.getMessage(), e);
+            userAddressList = this.lambdaQuery()
+                    .eq(UserAddress::getUserId, userId)
+                    .list();
         } catch (Exception e) {
-            throw new AddressException(QUERY_ADDRESS_FAILURE, e.getMessage(), e);
+            throw new AddressException(QUERY_ADDRESS_FAILURE, e.getMessage());
         }
 
         if (userAddressList == null || userAddressList.isEmpty()) {
@@ -125,8 +128,9 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
             );
         } catch (RedisException e) {
             log.error("Redis出现异常: {}", e.getMessage(), e);
+            userAddress = this.getById(id);
         } catch (Exception e) {
-            throw new AddressException(QUERY_ADDRESS_FAILURE);
+            throw new AddressException(QUERY_ADDRESS_FAILURE, e.getMessage());
         }
         if (userAddress == null || !userAddress.getUserId().equals(userId)) {
             throw new AddressException(INVALID_ADDRESS_ID);
@@ -201,9 +205,13 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
                 .addressCipher(addressCipher)
                 .phoneCipher(phoneCipher)
                 .build();
+        boolean saved;
         try {
-            save(userAddress);
+            saved = save(userAddress);
         } catch (Exception e) {
+            throw new AddressException(INSERT_ADDRESS_FAILURE, e.getMessage());
+        }
+        if (!saved) {
             throw new AddressException(INSERT_ADDRESS_FAILURE);
         }
     }
@@ -285,7 +293,7 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
                 throw new AddressException(UPDATE_ADDRESS_FAILURE);
             }
         } catch (Exception e) {
-            throw new AddressException(UPDATE_ADDRESS_FAILURE);
+            throw new AddressException(UPDATE_ADDRESS_FAILURE, e.getMessage());
         }
 
         cacheUtils.delete(USER_ADDRESS + id);
@@ -315,7 +323,7 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
             try {
                 userDefaultAddressService.save(userDefaultAddress);
             } catch (Exception e) {
-                throw new AddressException(INSERT_DEFAULT_ADDRESS_FAILURE);
+                throw new AddressException(INSERT_DEFAULT_ADDRESS_FAILURE, e.getMessage());
             }
 
             UserDefaultAddressUpdateMessage addressUpdateMessage = UserDefaultAddressUpdateMessage.builder()
@@ -334,7 +342,7 @@ public class UserAddressServiceImpl extends ServiceImpl<UserAddressMapper, UserA
                         .eq(UserDefaultAddress::getUserId, userId)
                         .update();
             } catch (Exception e) {
-                throw new AddressException(UPDATE_DEFAULT_ADDRESS_FAILURE);
+                throw new AddressException(UPDATE_DEFAULT_ADDRESS_FAILURE, e.getMessage());
             }
 
             cacheUtils.delete(USER_ADDRESS + userDefaultAddress.getAddressId());

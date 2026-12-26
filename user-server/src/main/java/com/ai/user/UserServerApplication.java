@@ -14,6 +14,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         com.ai.common.config.CacheConfig.class,
         com.ai.common.config.RabbitMQConfig.class,
         com.ai.common.config.MyBatisConfig.class,
+        com.ai.common.config.BloomFilterUtilsConfig.class,
         com.ai.common.handler.GlobalExceptionHandler.class})
 @EnableFeignClients(basePackages = "com.ai.api.client", defaultConfiguration = DefaultFeignConfig.class)
 @SpringBootApplication

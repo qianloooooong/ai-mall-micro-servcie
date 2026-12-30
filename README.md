@@ -225,9 +225,9 @@ mysql -uroot -p --default-character-set=utf8mb4 ai_mall_cart  < docs/sql/cart.sq
 
 > 需先为 Elasticsearch 7.12.1 安装同版本 IK 分词器，详见“中间件部署”说明。
 
-## Nacos 配置（自行补充）
+## Nacos 配置
 
-所有服务默认以 namespace `ai-mall` 接入 Nacos，并通过 `spring.config.import: optional:nacos:<dataId>` 导入配置。下表是全部需要创建的 Data ID 及用途，**具体配置内容请按实际环境自行补充**（下方每个文件均为空占位代码块）。
+所有服务默认以 namespace `ai-mall` 接入 Nacos，并通过 `spring.config.import: optional:nacos:<dataId>` 导入配置。下表是全部需要创建的 Data ID 及用途。
 
 | Data ID | 使用方 | 用途 |
 |---|---|---|
